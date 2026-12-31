@@ -8,7 +8,7 @@ const path = require('node:path');
 const RING_MS = 45000;
 const CID = /^[a-z0-9]{8,32}$/;
 
-module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDir, turnHost, peer, ring }) => {
+module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDir, turnHost, peer, ring, safety }) => {
   db.exec(`CREATE TABLE IF NOT EXISTS calls(id INTEGER PRIMARY KEY AUTOINCREMENT, caller INTEGER NOT NULL, callee INTEGER NOT NULL,
     video INTEGER NOT NULL, created INTEGER NOT NULL, answered INTEGER, ended INTEGER);
     CREATE INDEX IF NOT EXISTS calls_caller ON calls(caller);
@@ -30,6 +30,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
   // ზარი შეიძლება მხოლოდ იმასთან, ვისაც შენთვის ოდესმე მოუწერია (უცხო ვერ დაგირეკავს).
   function callee(to, meId) {
     const other = peer(Number(to), meId);
+    safety.allow(meId, other.id);
     if (!q('SELECT 1 FROM messages WHERE sender = ? AND recipient = ? AND group_id IS NULL LIMIT 1').get(other.id, meId)) {
       throw new Fail(403, 'დარეკვა შეიძლება მას შემდეგ, რაც ეს ადამიანი მოგწერს');
     }
@@ -66,6 +67,11 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
     }, 30000).unref();
   }
   setInterval(() => { for (const c of live.values()) if (c.answered && Date.now() - c.answered > 4 * 3600000) end(c, 'ended'); }, 60000).unref();
+
+  // მიმდინარე ზარის გაწყვეტა: დაბლოკვისას (ორ ადამიანს შორის) ან ანგარიშის წაშლისას (ყველა).
+  function cut(a, b) {
+    for (const c of busy(a)) if (b === undefined || c.caller === b || c.callee === b) end(c, 'ended');
+  }
 
   async function handle(route, req, res, url, me) {
     if (route === 'GET /api/call/config') {
@@ -149,5 +155,5 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
     return false;
   }
 
-  return { handle, replay, left };
+  return { handle, replay, left, cut };
 };

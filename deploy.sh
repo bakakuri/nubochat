@@ -114,6 +114,14 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 if [ -n "$ok" ]; then
   echo "Nubo მუშაობს."
+  # ყოველღამიური ბექაფი (03:17) და ერთი ასლი ახლავე.
+  if [ -d /etc/cron.d ] && { command -v cron >/dev/null || command -v crond >/dev/null; }; then
+    printf 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n17 3 * * * root %s/backup.sh >> /var/log/nubo-backup.log 2>&1\n' "$(pwd)" > /etc/cron.d/nubo-backup
+    chmod 644 /etc/cron.d/nubo-backup
+  else
+    echo "ყურადღება: cron ვერ ვიპოვე, ღამის ბექაფი არ ჩაირთო." >&2
+  fi
+  ./backup.sh || echo "ყურადღება: ბექაფი ვერ შეიქმნა." >&2
   if curl -fsS -m 3 "http://127.0.0.1:$PORT/api/health" | grep -q '"push":true'; then
     echo "შეტყობინებები: ჩართულია."
   else

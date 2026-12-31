@@ -3,7 +3,7 @@
 // ინახება მხოლოდ ბოლო წერტილი; გაზიარების დასრულებისას ისიც იშლება.
 const MINUTES = [15, 60, 480];
 
-module.exports = ({ db, q, Fail, limit, push, send, readJson, peer }) => {
+module.exports = ({ db, q, Fail, limit, push, send, readJson, peer, safety }) => {
   db.exec(`CREATE TABLE IF NOT EXISTS shares(user_id INTEGER NOT NULL, viewer_id INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(user_id, viewer_id));
     CREATE TABLE IF NOT EXISTS positions(user_id INTEGER PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, acc INTEGER NOT NULL, updated INTEGER NOT NULL);`);
 
@@ -27,6 +27,28 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, peer }) => {
     if (typeof b.lat !== 'number' || typeof b.lon !== 'number' || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) throw new Fail(400, 'არასწორი მოთხოვნა');
     return [lat, lon, Math.min(100000, Math.max(0, Math.round(Number(b.acc) || 0)))];
   }
+  // მხოლოდ ისინი, ვისთანაც პირადი მიმოწერა გაქვს.
+  const talked = (a, b) => !!q('SELECT 1 FROM messages WHERE group_id IS NULL AND ((sender = ?1 AND recipient = ?2) OR (sender = ?2 AND recipient = ?1)) LIMIT 1').get(a, b);
+  function start(userId, ids, minutes, p) {
+    stop(userId);
+    const until = Date.now() + minutes * 60000;
+    save(userId, p);
+    for (const id of ids) q('INSERT INTO shares(user_id, viewer_id, until) VALUES(?,?,?)').run(userId, id, until);
+    changed([...ids, userId]);
+    return until;
+  }
+  function cut(a, b) {
+    q('DELETE FROM shares WHERE (user_id = ?1 AND viewer_id = ?2) OR (user_id = ?2 AND viewer_id = ?1)').run(a, b);
+    q('DELETE FROM positions WHERE user_id IN (?, ?) AND user_id NOT IN (SELECT user_id FROM shares)').run(a, b);
+    changed([a, b]);
+  }
+  function forget(userId) {
+    stop(userId);
+    const from = q('SELECT user_id FROM shares WHERE viewer_id = ?').all(userId).map((r) => r.user_id);
+    q('DELETE FROM shares WHERE viewer_id = ?').run(userId);
+    q('DELETE FROM positions WHERE user_id NOT IN (SELECT user_id FROM shares)').run();
+    changed(from);
+  }
   const save = (userId, [lat, lon, acc]) => q('INSERT OR REPLACE INTO positions(user_id, lat, lon, acc, updated) VALUES(?,?,?,?,?)').run(userId, lat, lon, acc, Date.now());
 
   async function handle(route, req, res, url, me) {
@@ -43,21 +65,16 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, peer }) => {
       if (!MINUTES.includes(b.minutes) || !Array.isArray(b.to)) throw new Fail(400, 'არასწორი მოთხოვნა');
       const ids = [...new Set(b.to.map(Number))];
       if (!ids.length || ids.length > 20) throw new Fail(400, 'აირჩიე 1-დან 20 ადამიანამდე');
-      // მხოლოდ ისინი, ვისთანაც პირადი მიმოწერა გაქვს.
       for (const id of ids) {
         peer(id, me.id);
-        if (!q('SELECT 1 FROM messages WHERE group_id IS NULL AND ((sender = ?1 AND recipient = ?2) OR (sender = ?2 AND recipient = ?1)) LIMIT 1').get(me.id, id)) {
+        safety.allow(me.id, id);
+        if (!talked(me.id, id)) {
           throw new Fail(403, 'გაზიარება შეიძლება მხოლოდ იმასთან, ვისთანაც მიმოწერა გაქვს');
         }
       }
       const p = point(b);
       limit(`share:${me.id}`, 20, 600000);
-      stop(me.id);
-      const until = Date.now() + b.minutes * 60000;
-      save(me.id, p);
-      for (const id of ids) q('INSERT INTO shares(user_id, viewer_id, until) VALUES(?,?,?)').run(me.id, id, until);
-      changed([...ids, me.id]);
-      return send(res, 200, { until });
+      return send(res, 200, { until: start(me.id, ids, b.minutes, p) });
     }
     if (route === 'POST /api/location') {
       const p = point(await readJson(req));
@@ -76,5 +93,5 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, peer }) => {
     return false;
   }
 
-  return { handle, stop };
+  return { handle, stop, start, point, talked, cut, forget };
 };

@@ -47,6 +47,9 @@ const ICONS = {
   hangup: 'M3 15c0-3 4-5 9-5s9 2 9 5l-2 2-4-1.5V13a14 14 0 00-6 0v2.5L5 17z',
   flip: 'M4 9a8 8 0 0114-3l2 2M20 4v4h-4M20 15a8 8 0 01-14 3l-2-2M4 20v-4h4',
   target: 'M12 7a5 5 0 100 10 5 5 0 000-10zM12 2v3M12 19v3M2 12h3M19 12h3',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2',
+  alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  block: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',
   spark: 'M11 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
@@ -412,8 +415,8 @@ function userSearch(id, results, row) {
     }, 250);
   } });
 }
-const person = (u, props, right) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { ...(props.onclick ? { type: 'button' } : {}), ...props, className: 'person' },
-  avatar(u), el('div', { className: 'mid' }, el('b', {}, props.name || u.name), el('span', {}, `@${u.username}`)), right);
+const person = (u, props, ...right) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { ...(props.onclick ? { type: 'button' } : {}), ...props, className: 'person' },
+  avatar(u), el('div', { className: 'mid' }, el('b', {}, props.name || u.name), el('span', {}, `@${u.username}`)), ...right);
 const subhead = (to, title) => el('div', { className: 'subhead' }, back(to), el('h1', {}, title));
 const searchbox = (input) => el('div', { className: 'searchbox' }, icon('search'), input);
 const tile = (name) => el('span', { className: 'tile', 'aria-hidden': 'true' }, icon(name));
@@ -508,7 +511,8 @@ async function groupInfoScreen(id, groupId) {
       search || el('span'),
       el('div', { className: 'people' }, ...members.map((u) => person(u, u.id === me.id ? { name: t('{name} (შენ)', { name: u.name }) } : {},
         u.id === group.owner ? el('span', { className: 'owner' }, t('შემქმნელი'))
-          : owner ? el('button', { type: 'button', className: 'mini', onclick: () => sheet([[t('{name} — ჯგუფიდან წაშლა', { name: u.name }), () => remove(u.id), true]]) }, t('წაშლა')) : null))));
+          : null, u.id === me.id ? null : el('button', { type: 'button', className: 'callmini', 'aria-label': `${u.name} — ${t('მენიუ')}`, onclick: () =>
+          userMenu(u, false, () => load(), owner ? [[t('{name} — ჯგუფიდან წაშლა', { name: u.name }), () => remove(u.id), true]] : []) }, icon('more'))))));
   }
   view = { onGroup: (g) => (g.id === groupId ? load() : null), refresh: load };
   await load();
@@ -558,7 +562,7 @@ async function chatScreen(id, peerId, isGroup) {
       : m.body;
     const card = el('div', { className: `bubble${mine ? ' me' : ''}${m.photo && !m.deleted ? ' media' : ''}` },
       isGroup && !mine ? el('div', { className: `who t${m.sender % 5}` }, m.sender_name) : null, content, meta(m));
-    if (mine || (moderator && !m.deleted)) hold(card, () => actions(m.id));
+    if (mine || !m.deleted) hold(card, () => actions(m.id));
     if (!isGroup || mine) return card;
     return el('div', { className: 'from' }, avatar(people.get(m.sender) || { id: m.sender, name: m.sender_name }, true), card);
   }
@@ -646,7 +650,17 @@ async function chatScreen(id, peerId, isGroup) {
   function actions(messageId) {
     const m = seen.get(messageId)?.msg;
     if (!m || m.deleted) return;
-    if (m.sender !== me.id) return sheet([[t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true]]);
+    if (m.sender !== me.id) {
+      const author = people.get(m.sender) || info.user || { id: m.sender, name: m.sender_name, username: '' };
+      // დაბლოკვის შემდეგ საუბარი თავიდან იხატება, რომ მისი წერილები გაქრეს.
+      const after = () => render();
+      return sheet([
+        ...(m.body ? [[t('კოპირება'), () => copy(m.body)]] : []),
+        ...(moderator ? [[t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true]] : []),
+        [t('საჩივარი'), () => reportSheet(author, m.id, after), true],
+        [t('დაბლოკვა'), () => confirmBlock(author, after), true],
+      ]);
+    }
     sheet([
       ...(m.body ? [[t('რედაქტირება'), () => startEdit(m)], [t('კოპირება'), () => copy(m.body)]] : []),
       [t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true],
@@ -779,7 +793,11 @@ async function chatScreen(id, peerId, isGroup) {
   }
   head(info);
   app.replaceChildren(el('div', { className: 'chathead' }, back(), pic,
-    el(isGroup ? 'a' : 'div', { className: 'whois', ...(isGroup ? { href: `#/groupinfo/${peerId}` } : {}) }, el('div', {}, title, sub), isGroup ? icon('next') : null), ...(isGroup ? [] : callButtons(info.user))), scroller, editBar, form, recBar);
+    el(isGroup ? 'a' : 'div', { className: 'whois', ...(isGroup ? { href: `#/groupinfo/${peerId}` } : {}) }, el('div', {}, title, sub), isGroup ? icon('next') : null),
+    ...(isGroup || info.blocked ? [] : callButtons(info.user)),
+    ...(isGroup ? [] : [el('button', { type: 'button', className: 'callmini', 'aria-label': t('მენიუ'), onclick: () => userMenu(info.user, info.blocked, () => render()) }, icon('more'))])),
+  scroller, editBar, ...(info.blocked ? [el('div', { className: 'blockbar' }, el('span', {}, t('ეს ადამიანი დაბლოკილი გყავს.')),
+    el('button', { type: 'button', onclick: async () => { try { await setBlocked(info.user, false); render(); } catch (e) { toast(e.message); } } }, t('განბლოკვა')))] : [form, recBar]));
 
   const here = (m) => (isGroup ? m.group_id === peerId : !m.group_id && [m.sender, m.recipient].includes(peerId));
   view = {
@@ -837,7 +855,12 @@ function profileScreen() {
       setting('lock', me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება'), { onclick: askCode }),
       inApp() ? null : setting('download', t('Android აპის ჩამოტვირთვა'), { href: APK }),
       setting('shield', t('კონფიდენციალურობა'), { href: '#/privacy' })),
-    el('div', { className: 'settings' }, setting('logout', t('გასვლა'), { onclick: logout, className: 'out' }, null)))), nav('profile'));
+    el('div', { className: 'settings' },
+      setting('qr', t('ჩემი QR კოდი'), { href: '#/qr' }),
+      setting('alert', t('SOS კონტაქტები'), { onclick: () => sosContacts() }),
+      setting('block', t('დაბლოკილები'), { href: '#/blocked' })),
+    el('div', { className: 'settings' }, setting('logout', t('გასვლა'), { onclick: logout, className: 'out' }, null),
+      setting('trash', t('ანგარიშის წაშლა'), { onclick: deleteAccount, className: 'out' }, null)))), nav('profile'));
 }
 
 // ---- მარშრუტი და სესია ----
@@ -848,15 +871,19 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
+  const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
+  if (added) pendingAdd.set(added[1]);
   if (!me) {
     const form = /^#\/(login|register|recover)$/.exec(location.hash);
     return form ? authScreen(form[1]) : welcomeScreen();
   }
   const route = /^#\/(chat|group|groupinfo)\/(\d+)$/.exec(location.hash);
+  const waiting = added ? added[1] : ['', '#', '#/'].includes(location.hash) ? pendingAdd.get() : null;
   try {
+    if (waiting) return await addScreen(id, waiting);
     if (route?.[1] === 'groupinfo') await groupInfoScreen(id, Number(route[2]));
     else if (route) await chatScreen(id, Number(route[2]), route[1] === 'group');
     else if (location.hash === '#/new') searchScreen(id);
@@ -865,6 +892,8 @@ async function render() {
     else if (location.hash === '#/calls') await callsScreen(id);
     else if (location.hash === '#/map') await mapScreen(id);
     else if (location.hash === '#/ai') aiScreen();
+    else if (location.hash === '#/qr') qrScreen();
+    else if (location.hash === '#/blocked') await blockedScreen(id);
     else if (location.hash === '#/profile') profileScreen();
     else await chatsScreen(id);
   } catch (e) {

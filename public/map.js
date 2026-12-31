@@ -173,7 +173,11 @@ async function mapScreen(id) {
     } catch (e) { toast(e.message); }
   } }, icon('target'));
   const step = (label, n, text) => el('button', { type: 'button', className: 'tool', 'aria-label': t(label), onclick: () => map.zoom(n) }, text);
-  app.replaceChildren(el('div', { className: 'mapview' }, map.box,
+  const sos = el('button', { type: 'button', className: 'sosbtn', 'aria-label': 'SOS', onclick: () => sosPressed((point) => {
+    if (point) { here = point; map.center(point.lat, point.lon, 15); }
+    load().catch(() => {});
+  }) }, 'SOS');
+  app.replaceChildren(el('div', { className: 'mapview' }, map.box, sos,
     el('div', { className: 'mapcard topcard' }, el('h1', {}, t('რუკა')), found),
     el('div', { className: 'maptools' }, step('გადიდება', 1, '+'), step('დაპატარავება', -1, '−'), locate),
     el('a', { className: 'osm', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors'),

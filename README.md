@@ -15,6 +15,15 @@ Nubo — https://nubochat.online
 
 ბაზის სტრუქტურის განახლებამდე სერვერი ერთხელ ინახავს ასლს: `nubo-before-v2.db` (იმავე volume-ში).
 
+## ბექაფი
+
+`deploy.sh` ყოველ ღამე (03:17) ქმნის ასლს `backups/` საქაღალდეში და ინახავს ბოლო 7-ს. ხელით: `./backup.sh`, აღდგენა: `./restore.sh backups/latest.tar.gz`.
+ასლი ტელეფონზე (ტერმუქსიდან): `scp root@SERVER:nubochat/backups/latest.tar.gz ~/nubo-backup.tar.gz`
+
+## საჩივრები
+
+`./admin.sh` (სია), `./admin.sh ban <მომხმარებელი>`, `./admin.sh unban <მომხმარებელი>`, `./admin.sh done <ნომერი>`, `./admin.sh stats`.
+
 ## Nubo AI
 
 უფასო გასაღები: https://console.groq.com/keys — მერე სერვერზე `./ai-key.sh`. გასაღების გარეშე AI არ ჩანს.

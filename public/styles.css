@@ -398,3 +398,20 @@ nav .on .pic .av{box-shadow:0 0 0 2px #fff,0 0 0 4px #6D4AFF;animation:navpop .4
 .aierror{align-self:center;text-align:center;font-size:13px;font-weight:600;color:#B11E34}
 .aierror button{display:block;margin:6px auto 0;min-height:40px;padding:0 18px;border-radius:20px;background:#fff;color:#4B35D6;font-weight:700}
 @media (prefers-reduced-motion:reduce){.typing i{animation:none;opacity:.6}}
+/* დაბლოკვა, QR, SOS */
+.blockbar{display:flex;align-items:center;gap:12px;flex:none;margin:8px 12px calc(14px + env(safe-area-inset-bottom));padding:10px 10px 10px 18px;border-radius:30px;background:rgba(255,255,255,.93);border:1px solid #fff;box-shadow:0 10px 28px rgba(80,70,180,.18);font-size:14px;font-weight:600}
+.blockbar span{flex:1;min-width:0}
+.blockbar button{flex:none;min-height:44px;padding:0 18px;border-radius:22px;background:#F1EFFF;color:#4B35D6;font-weight:700}
+.chathead .callmini{width:40px}
+.person .callmini{width:40px;height:40px;margin-left:6px}
+.gradient.danger-fill{background:linear-gradient(135deg,#D6293F,#A3142A);box-shadow:0 12px 26px rgba(163,20,42,.28)}
+.settings .setting.out+.setting.out{color:#8E1022}
+.qrbox{display:flex;flex-direction:column;align-items:center;gap:6px;margin:14px 16px;padding:22px 18px;border-radius:30px;background:rgba(255,255,255,.92);border:1px solid #fff;box-shadow:0 8px 22px rgba(80,70,180,.12);text-align:center}
+.qrbox .qr{width:100%;max-width:260px;height:auto;border-radius:18px;margin-bottom:8px}
+.qrbox b{font-size:20px;overflow-wrap:anywhere}
+.qrbox span{color:#55566E}
+.qrbox p{font-size:13px;color:#45436A;margin-top:6px}
+.qrbox .link{font-size:12px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
+.qrbox .gradient{width:100%;margin-top:10px}
+.sosbtn{position:absolute;left:12px;bottom:104px;z-index:2;width:64px;height:64px;border-radius:32px;background:linear-gradient(135deg,#FF4D5E,#C4102B);border:3px solid #fff;color:#fff;font-weight:800;font-size:17px;box-shadow:0 12px 28px rgba(196,16,43,.45)}
+

@@ -6,6 +6,10 @@ const FILE_MAX = 25 * 1024 * 1024;
 // ---- მუქი რეჟიმი ----
 function setTheme(dark) {
   try { localStorage.setItem('nubo-theme', dark ? 'dark' : 'light'); } catch { /* მხოლოდ ამ გახსნაზე */ }
+  if (document.body.childElementCount && !document.documentElement.classList.contains('still')) {
+    document.documentElement.classList.add('fading'); // რბილი გადასვლა ღიასა და მუქს შორის
+    setTimeout(() => document.documentElement.classList.remove('fading'), 700);
+  }
   document.documentElement.classList.toggle('dark', dark);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#12121F' : '#F3F3FA');
 }

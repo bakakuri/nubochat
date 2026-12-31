@@ -59,6 +59,7 @@ const ICONS = {
   tack: 'M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6',
   quiet: 'M6 16v-5a6 6 0 019-5M18 10v6l2 2H8M4 4l16 16M10 21h4',
   moon: 'M20 14A8 8 0 1110 4a7 7 0 0010 10z',
+  spark: 'M12 3l2.2 6.3L20.5 12l-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.2z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
   play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', more: 'M12 5h.01M12 12h.01M12 19h.01',
 };
@@ -602,6 +603,7 @@ async function chatScreen(id, peerId, isGroup) {
     }
   }
   let stick = true;
+  let live = false; // პირველი ჩატვირთვის შემდეგ მოსული წერილები „ამოხტება“
   scroller.addEventListener('scroll', () => (stick = atBottom()));
   function put(m) {
     const old = seen.get(m.id);
@@ -613,6 +615,10 @@ async function chatScreen(id, peerId, isGroup) {
         const node = bubble(m);
         old.node.replaceWith(node);
         old.node = node;
+      }
+      for (const r of live && !m.deleted ? m.reactions || [] : []) {
+        const before = old.msg.reactions?.find((x) => x.e === r.e)?.users.length || 0;
+        if (r.users.length > before) Motion.burst(old.node.querySelector('.reacts'), r.e);
       }
       const changed = old.msg.body !== m.body || old.msg.deleted !== m.deleted;
       old.msg = m;
@@ -627,6 +633,7 @@ async function chatScreen(id, peerId, isGroup) {
     }
     const node = bubble(m);
     const next = [...seen.keys()].filter((k) => k > m.id).sort((a, b) => a - b)[0];
+    if (live && !next) Motion.pop(node, m.sender === me.id);
     next ? seen.get(next).node.before(node) : box.append(node);
     seen.set(m.id, { msg: m, node });
     paintDays();
@@ -823,6 +830,7 @@ async function chatScreen(id, peerId, isGroup) {
         put(message);
       } else {
         const { message } = await api('/api/messages', { method: 'POST', body: { ...to, body, reply: replying || undefined } });
+        Motion.sent(form);
         stopReply();
         lastTyping = 0;
         input.value = '';
@@ -915,6 +923,8 @@ async function chatScreen(id, peerId, isGroup) {
     sub.textContent = writers.length ? (isGroup ? t('{name} წერს…', { name: writers.map((w) => w.name).join(', ') }) : t('წერს…'))
       : status?.online ? t('ონლაინ') : status?.seen ? t('ბოლოს იყო {when}', { when: seenLabel(status.seen) }) : plain;
     sub.classList.toggle('live', writers.length > 0 || !!status?.online);
+    sub.classList.toggle('typingnow', writers.length > 0);
+    if (writers.length) sub.textContent = sub.textContent.replace('…', ''); // წერტილები მოძრაობს
   }
   function stopTyping(from) {
     clearTimeout(typing.get(from)?.timer);
@@ -988,6 +998,7 @@ async function chatScreen(id, peerId, isGroup) {
     leave: () => { finish(false); stopPlayer(); for (const w of typing.values()) clearTimeout(w.timer); },
   };
   await load();
+  live = true;
 }
 
 // ---- პროფილი ----
@@ -1028,6 +1039,7 @@ function profileScreen() {
       setting('shield', t('კონფიდენციალურობა'), { href: '#/privacy' })),
     el('div', { className: 'settings' },
       setting('moon', t('მუქი რეჟიმი'), {}, toggleSwitch(isDark(), t('მუქი რეჟიმი'), setTheme)),
+      setting('spark', t('ანიმაციები'), {}, toggleSwitch(Motion.on, t('ანიმაციები'), Motion.set)),
       setting('eye', t('ონლაინ სტატუსის ჩვენება'), {}, statusSwitch)),
     el('div', { className: 'settings' },
       setting('qr', t('ჩემი QR კოდი'), { href: '#/qr' }),

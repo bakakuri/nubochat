@@ -7,6 +7,7 @@ const LANGS = {
   de: { locale: 'de-DE', name: 'Deutsch' },
 };
 const DICT = {
+  'ანიმაციები': ['Animations', 'Анимации', 'Animationen'],
   // პასუხი, რეაქციები, ფაილები, სტატუსი
   'შენ': ['You', 'Вы', 'Du'],
   'ჩამოტვირთვა': ['Download', 'Скачать', 'Herunterladen'],

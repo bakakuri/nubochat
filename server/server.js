@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
 const fcm = require('./push');
 const callsModule = require('./calls');
+const locationModule = require('./location');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
@@ -329,6 +330,7 @@ async function api(req, res, url) {
   if (!me) throw new Fail(401, 'საჭიროა შესვლა');
 
   if (route === 'POST /api/logout') {
+    places.stop(me.id); // გასვლისას მდებარეობის გაზიარება ჩერდება
     const t = sha(cookieToken(req));
     q('DELETE FROM sessions WHERE token = ?').run(t);
     q('DELETE FROM push_tokens WHERE session = ?').run(t);
@@ -595,11 +597,14 @@ async function api(req, res, url) {
     return;
   }
   if (await calls.handle(route, req, res, url, me) !== false) return;
+  if (await places.handle(route, req, res, url, me) !== false) return;
   throw new Fail(404, 'ვერ მოიძებნა');
 }
 
 const calls = callsModule({ db, q, Fail, limit, push, streams, send, readJson, peer, ring,
   secretsDir: process.env.SECRETS_DIR || path.join(__dirname, '..', 'secrets'), turnHost: process.env.TURN_HOST });
+
+const places = locationModule({ db, q, Fail, limit, push, send, readJson, peer });
 
 // ---- სტატიკური ფაილები: მხოლოდ public საქაღალდის სია ----
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
@@ -610,7 +615,7 @@ files.set('/', files.get('/index.html'));
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);

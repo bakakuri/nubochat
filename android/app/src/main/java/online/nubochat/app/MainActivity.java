@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -33,10 +34,13 @@ public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
     private static final int ASK_NOTIFICATIONS = 2;
     private static final int ASK_MEDIA = 3;
+    private static final int ASK_LOCATION = 4;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest mediaRequest;
+    private GeolocationPermissions.Callback geoCallback;
+    private String geoOrigin;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -49,6 +53,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setGeolocationEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false); // ზარის ხმა თავისით ჩაირთოს
         s.setUserAgentString(s.getUserAgentString() + " NuboApp");
 
@@ -100,6 +105,25 @@ public class MainActivity extends Activity {
                 requestPermissions(missing.toArray(new String[0]), ASK_MEDIA);
             }
 
+            // მდებარეობაც მხოლოდ ჩვენს საიტს ეძლევა, რუკისთვის.
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                Uri url = Uri.parse(origin);
+                if (!"https".equals(url.getScheme()) || !HOST.equals(url.getHost())) {
+                    callback.invoke(origin, false, false);
+                    return;
+                }
+                if (hasLocation()) {
+                    callback.invoke(origin, true, false);
+                    return;
+                }
+                if (geoCallback != null) geoCallback.invoke(geoOrigin, false, false);
+                geoCallback = callback;
+                geoOrigin = origin;
+                requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_LOCATION);
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
@@ -146,6 +170,11 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean hasLocation() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private static String permissionFor(String resource) {
         if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) return Manifest.permission.RECORD_AUDIO;
         if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) return Manifest.permission.CAMERA;
@@ -168,6 +197,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == ASK_LOCATION && geoCallback != null) {
+            geoCallback.invoke(geoOrigin, hasLocation(), false);
+            geoCallback = null;
+        }
         if (code != ASK_MEDIA || mediaRequest == null) return;
         grantAllowed(mediaRequest);
         mediaRequest = null;

@@ -59,6 +59,7 @@ if (db.prepare('PRAGMA user_version').get().user_version < 2) {
   add('messages', 'deleted', 'INTEGER');
   db.exec('PRAGMA user_version = 2');
 }
+if (!q('PRAGMA table_info(users)').all().some((c) => c.name === 'recovery')) db.exec('ALTER TABLE users ADD COLUMN recovery TEXT');
 if (!q('PRAGMA table_info(push_tokens)').all().some((c) => c.name === 'lang')) db.exec('ALTER TABLE push_tokens ADD COLUMN lang TEXT');
 db.exec(`
 CREATE INDEX IF NOT EXISTS msg_group ON messages(group_id, id);
@@ -66,6 +67,12 @@ CREATE INDEX IF NOT EXISTS msg_voice ON messages(voice);
 `);
 const scrypt = promisify(crypto.scrypt);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+// აღდგენის კოდი: 16 შემთხვევითი ნიშანი (მსგავსების გარეშე: 0/O, 1/I/L). ბაზაში მხოლოდ ანაბეჭდი ინახება.
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => Array.from({ length: 16 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('').replace(/(.{4})(?=.)/g, '$1-');
+const codeHash = (code) => sha(String(code).slice(0, 100).toUpperCase().replace(/[^A-Z0-9]/g, ''));
+const validPassword = (p) => { if (p.length < 8 || p.length > 100) throw new Fail(400, 'პაროლი მინიმუმ 8 სიმბოლო'); };
 
 class Fail extends Error { constructor(status, message) { super(message); this.status = status; } }
 
@@ -123,13 +130,13 @@ function cookie(req, value, maxAge) {
 function currentUser(req) {
   const t = cookieToken(req);
   if (!t) return null;
-  return q(`SELECT u.id, u.username, u.name, u.avatar FROM sessions s JOIN users u ON u.id = s.user_id
+  return q(`SELECT u.id, u.username, u.name, u.avatar, u.recovery IS NOT NULL AS hasCode FROM sessions s JOIN users u ON u.id = s.user_id
             WHERE s.token = ? AND s.expires > ?`).get(sha(t), Date.now()) || null;
 }
-function startSession(req, res, user) {
+function startSession(req, res, user, extra = {}) {
   const token = crypto.randomBytes(32).toString('hex');
   q('INSERT INTO sessions(token, user_id, expires) VALUES(?,?,?)').run(sha(token), user.id, Date.now() + SESSION_DAYS * DAY);
-  send(res, 200, { user }, { 'Set-Cookie': cookie(req, token, SESSION_DAYS * 86400) });
+  send(res, 200, { user, ...extra }, { 'Set-Cookie': cookie(req, token, SESSION_DAYS * 86400) });
 }
 function peer(id, meId) {
   const u = Number.isSafeInteger(id) && id !== meId && q('SELECT id, username, name, avatar FROM users WHERE id = ?').get(id);
@@ -251,18 +258,19 @@ async function api(req, res, url) {
     const password = String(b.password || '');
     if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Fail(400, 'მომხმარებლის სახელი: 3–24 ლათინური ასო, ციფრი ან _');
     if (!name || name.length > 40) throw new Fail(400, 'ჩაწერე სახელი (მაქს. 40 სიმბოლო)');
-    if (password.length < 8 || password.length > 100) throw new Fail(400, 'პაროლი მინიმუმ 8 სიმბოლო');
+    validPassword(password);
     limit(`reg:${ip}`, 10, 3600000);
     const salt = crypto.randomBytes(16);
     const hash = await scrypt(password, salt, 64);
+    const code = newCode();
     let id;
     try {
-      id = Number(q('INSERT INTO users(username, name, salt, hash, created) VALUES(?,?,?,?,?)').run(username, name, salt, hash, Date.now()).lastInsertRowid);
+      id = Number(q('INSERT INTO users(username, name, salt, hash, created, recovery) VALUES(?,?,?,?,?,?)').run(username, name, salt, hash, Date.now(), codeHash(code)).lastInsertRowid);
     } catch (e) {
       if (/UNIQUE/.test(e.message)) throw new Fail(409, 'ეს სახელი დაკავებულია');
       throw e;
     }
-    return startSession(req, res, { id, username, name, avatar: null });
+    return startSession(req, res, { id, username, name, avatar: null, hasCode: 1 }, { code });
   }
 
   if (route === 'POST /api/login') {
@@ -273,7 +281,29 @@ async function api(req, res, url) {
     const u = q('SELECT * FROM users WHERE username = ?').get(username);
     const hash = await scrypt(String(b.password || '').slice(0, 100), u ? u.salt : 'nubo', 64);
     if (!u || !crypto.timingSafeEqual(hash, u.hash)) throw new Fail(401, 'სახელი ან პაროლი არასწორია');
-    return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar });
+    return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar, hasCode: u.recovery ? 1 : 0 });
+  }
+
+  // პაროლის აღდგენა კოდით. კოდი ერთჯერადია: გამოყენების მერე ახალი გაიცემა და ყველა მოწყობილობა გამოდის.
+  if (route === 'POST /api/recover') {
+    const b = await readJson(req);
+    const username = String(b.username || '').trim().toLowerCase();
+    const password = String(b.password || '');
+    validPassword(password);
+    limit(`recover:${ip}`, 10, 600000);
+    limit(`recover:${ip}:${username}`, 5, 3600000);
+    const u = q('SELECT * FROM users WHERE username = ?').get(username);
+    const given = codeHash(b.code || '');
+    if (!u?.recovery || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(u.recovery))) throw new Fail(401, 'სახელი ან კოდი არასწორია');
+    const salt = crypto.randomBytes(16);
+    const hash = await scrypt(password, salt, 64);
+    const code = newCode();
+    const r = q('UPDATE users SET salt = ?, hash = ?, recovery = ? WHERE id = ? AND recovery = ?').run(salt, hash, codeHash(code), u.id, u.recovery);
+    if (!r.changes) throw new Fail(401, 'სახელი ან კოდი არასწორია');
+    q('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+    q('DELETE FROM push_tokens WHERE user_id = ?').run(u.id);
+    for (const s of streams.get(u.id) || []) s.res.end();
+    return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar, hasCode: 1 }, { code });
   }
 
   const me = currentUser(req);
@@ -287,6 +317,16 @@ async function api(req, res, url) {
     return send(res, 200, {}, { 'Set-Cookie': cookie(req, '', 0) });
   }
   if (route === 'GET /api/me') return send(res, 200, { user: me });
+  if (route === 'POST /api/recovery-code') { // ახალი კოდი პროფილიდან: საჭიროა მიმდინარე პაროლი
+    const b = await readJson(req);
+    limit(`code:${me.id}`, 8, 600000);
+    const u = q('SELECT salt, hash FROM users WHERE id = ?').get(me.id);
+    const hash = await scrypt(String(b.password || '').slice(0, 100), u.salt, 64);
+    if (!crypto.timingSafeEqual(hash, u.hash)) throw new Fail(403, 'პაროლი არასწორია');
+    const code = newCode();
+    q('UPDATE users SET recovery = ? WHERE id = ?').run(codeHash(code), me.id);
+    return send(res, 200, { code });
+  }
   if (route === 'GET /api/push-config') return send(res, 200, { config: fcm.clientConfig() });
   if (route === 'POST /api/push-token') {
     const b = await readJson(req);

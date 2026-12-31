@@ -5,6 +5,7 @@ let me = null;
 let events = null;
 let view = {};      // მიმდინარე ეკრანი: { onMessage, onUpdate, onRead, onGroup, refresh, leave }
 let renderId = 0;
+let newCode = null; // აღდგენის კოდი, რომელიც ერთხელ უნდა ვაჩვენოთ
 
 // ---- დამხმარეები (ტექსტი ყოველთვის textContent-ით ჩაისმის) ----
 function el(tag, props = {}, ...kids) {
@@ -23,6 +24,7 @@ const ICONS = {
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0', plus: 'M12 5v14M5 12h14', back: 'M15 5l-7 7 7 7',
   photo: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4', send: 'M4 12l16-8-6 16-2-6z',
   mic: 'M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3', close: 'M6 6l12 12M18 6L6 18',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM12 15a3 3 0 100-6 3 3 0 000 6z',
   play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', more: 'M12 5h.01M12 12h.01M12 19h.01',
 };
 function icon(name) {
@@ -144,38 +146,94 @@ function welcomeScreen() {
     el('a', { className: 'legal', href: '#/privacy' }, t('კონფიდენციალურობა')))));
 }
 
-// ---- შესვლა / რეგისტრაცია ----
+// ---- შესვლა / რეგისტრაცია / აღდგენა ----
+function passwordField(placeholder, label, autocomplete) {
+  const input = el('input', { type: 'password', placeholder: t(placeholder), 'aria-label': t(label), autocomplete, maxLength: 100, required: true });
+  const eye = el('button', { type: 'button', className: 'eye', 'aria-label': t('პაროლის ჩვენება'), onclick: () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    eye.setAttribute('aria-label', t(show ? 'პაროლის დამალვა' : 'პაროლის ჩვენება'));
+    eye.classList.toggle('on', show);
+  } }, icon('eye'));
+  return { input, box: el('div', { className: 'field withbtn' }, input, eye) };
+}
+const textField = (placeholder, label, props) => el('input', { className: 'field', placeholder: t(placeholder), 'aria-label': t(label), required: true, ...props });
+const art = (src, alt) => el('img', { className: 'art', src, alt: t(alt) });
+const footLink = (question, href, label) => el('p', { className: 'foot' }, el('span', {}, t(question)), el('a', { href }, t(label)));
+
+const AUTH = {
+  login: { img: '/hello.webp', alt: 'გოგონა ღრუბელზე გესალმება', title: 'კეთილი დაბრუნება!', sub: 'შენი ხალხი გელოდება', button: 'შესვლა', foot: ['ანგარიში არ გაქვს?', '#/register', 'რეგისტრაცია'] },
+  register: { img: '/friends.webp', alt: 'სამი მეგობარი ღრუბელზე ერთმანეთს ესალმება', title: 'შემოგვიერთდი', sub: 'ანგარიში ერთ წუთში იქმნება', button: 'ანგარიშის შექმნა', foot: ['უკვე გაქვს ანგარიში?', '#/login', 'შესვლა'] },
+  recover: { img: '/key.webp', alt: 'გასაღები და ბოქლომი ღრუბელზე', title: 'პაროლის აღდგენა', sub: 'ჩაწერე შენი აღდგენის კოდი', button: 'პაროლის შეცვლა', foot: ['გაგახსენდა?', '#/login', 'შესვლა'] },
+};
 function authScreen(mode) {
-  const name = el('input', { className: 'field', placeholder: t('სახელი'), 'aria-label': t('სახელი'), autocomplete: 'name', maxLength: 40 });
-  const username = el('input', { className: 'field', placeholder: t('მომხმარებელი (a–z, 0–9)'), 'aria-label': t('მომხმარებლის სახელი'), autocomplete: 'username', autocapitalize: 'none', maxLength: 24, required: true });
-  const password = el('input', { className: 'field', type: 'password', placeholder: t('პაროლი (მინ. 8 სიმბოლო)'), 'aria-label': t('პაროლი'), maxLength: 100, required: true });
+  const page = AUTH[mode];
+  const name = mode === 'register' ? textField('სახელი', 'სახელი', { autocomplete: 'name', maxLength: 40 }) : null;
+  const username = textField('მომხმარებელი (a–z, 0–9)', 'მომხმარებლის სახელი', { autocomplete: 'username', autocapitalize: 'none', maxLength: 24 });
+  const code = mode === 'recover' ? textField('აღდგენის კოდი', 'აღდგენის კოდი', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxLength: 40 }) : null;
+  const password = mode === 'login' ? passwordField('პაროლი', 'პაროლი', 'current-password')
+    : passwordField(mode === 'recover' ? 'ახალი პაროლი' : 'პაროლი (მინ. 8 სიმბოლო)', mode === 'recover' ? 'ახალი პაროლი' : 'პაროლი', 'new-password');
   const error = el('div', { className: 'error', role: 'alert' });
-  const submit = el('button', { className: 'primary cta', type: 'submit' });
-  const tabs = ['login', 'register'].map((m) => el('button', { type: 'button', onclick: () => { history.replaceState(null, '', `#/${m}`); pick(m); } }, t(m === 'login' ? 'შესვლა' : 'რეგისტრაცია')));
-  function pick(m) {
-    mode = m;
-    tabs.forEach((tab, i) => (tab.className = ['login', 'register'][i] === m ? 'on' : ''));
-    name.hidden = m === 'login';
-    password.autocomplete = m === 'login' ? 'current-password' : 'new-password';
-    submit.textContent = t(m === 'login' ? 'შესვლა' : 'ანგარიშის შექმნა');
-    error.textContent = '';
-  }
+  const submit = el('button', { className: 'primary cta', type: 'submit' }, t(page.button));
   const form = el('form', {
+    className: 'auth glass-light',
     onsubmit: async (e) => {
       e.preventDefault();
       submit.disabled = true;
       error.textContent = '';
       try {
-        const data = await api(`/api/${mode}`, { method: 'POST', body: { name: name.value, username: username.value, password: password.value } });
-        signedIn(data.user);
+        const data = await api(`/api/${mode}`, { method: 'POST', body: { name: name?.value, username: username.value, code: code?.value, password: password.input.value } });
+        signedIn(data.user, data.code);
       } catch (err) { error.textContent = err.message; }
       submit.disabled = false;
     },
-  }, name, username, password, error, submit);
+  }, name, username, code, password.box,
+    mode === 'login' ? el('a', { className: 'forgot', href: '#/recover' }, t('დაგავიწყდა პაროლი?')) : null,
+    error, submit);
   app.replaceChildren(clouds(), el('div', { className: 'scroll public' }, el('div', { className: 'landing' },
-    el('div', { className: 'lhead' }, back(), brand()),
-    el('div', { className: 'auth glass-light' }, el('div', { className: 'tabs' }, ...tabs), form))));
-  pick(mode);
+    el('div', { className: 'lhead' }, back(mode === 'recover' ? '#/login' : '#/'), brand()),
+    art(page.img, page.alt), el('h1', { className: 'title' }, t(page.title)), el('p', { className: 'sub' }, t(page.sub)),
+    form,
+    mode === 'register' ? el('p', { className: 'note' }, t('რეგისტრაციის შემდეგ მიიღებ აღდგენის კოდს. შეინახე: პაროლის დავიწყებისას დაგჭირდება.')) : null,
+    el('div', { className: 'grow' }), footLink(...page.foot))));
+}
+
+// ---- აღდგენის კოდის ჩვენება ----
+function codeScreen() {
+  const code = el('output', { className: 'code' }, newCode);
+  const copy = el('button', { type: 'button', className: 'primary glass-light second', onclick: async () => {
+    try { await navigator.clipboard.writeText(newCode); toast(t('დაკოპირდა')); }
+    catch { getSelection().selectAllChildren(code); toast(t('დააჭირე კოდს თითით და დააკოპირე')); }
+  } }, t('დაკოპირება'));
+  app.replaceChildren(clouds(), el('div', { className: 'scroll public' }, el('div', { className: 'landing' },
+    el('div', { className: 'lhead' }, brand()),
+    art('/key.webp', 'გასაღები და ბოქლომი ღრუბელზე'), el('h1', { className: 'title' }, t('შეინახე აღდგენის კოდი')),
+    el('p', { className: 'sub' }, t('პაროლის დავიწყებისას მხოლოდ ამ კოდით აღადგენ. ჩაიწერე: მეორედ აღარ გამოჩნდება.')),
+    el('div', { className: 'auth glass-light' }, code, copy),
+    el('div', { className: 'grow' }),
+    el('button', { type: 'button', className: 'primary cta', onclick: () => { newCode = null; if (location.hash !== '#/profile') history.replaceState(null, '', '#/'); render(); } }, t('შევინახე, გაგრძელება')))));
+}
+// ახალი კოდი პროფილიდან (ჯერ პაროლს ვკითხულობთ).
+function askCode() {
+  const password = passwordField('პაროლი', 'პაროლი', 'current-password');
+  const error = el('div', { className: 'error', role: 'alert' });
+  const submit = el('button', { className: 'primary', type: 'submit' }, t('აღდგენის კოდის მიღება'));
+  const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) shade.remove(); } },
+    el('form', { className: 'sheet glass', onsubmit: async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      error.textContent = '';
+      try {
+        const data = await api('/api/recovery-code', { method: 'POST', body: { password: password.input.value } });
+        me.hasCode = 1;
+        newCode = data.code;
+        render();
+      } catch (err) { error.textContent = err.message; }
+      submit.disabled = false;
+    } }, el('p', { className: 'ask' }, `${t('ჩაწერე მიმდინარე პაროლი')}. ${me.hasCode ? t('ძველი კოდი გაუქმდება.') : ''}`),
+      password.box, error, submit, el('button', { type: 'button', onclick: () => shade.remove() }, t('გაუქმება'))));
+  document.body.append(shade);
+  password.input.focus();
 }
 
 // ---- კონფიდენციალურობა ----
@@ -559,7 +617,7 @@ function profileScreen() {
   const face = el('div', {}, avatar(me));
   const setAvatar = async (options) => {
     try {
-      me = (await api(options.url, { method: 'POST', raw: options.raw })).user;
+      me = { ...me, ...(await api(options.url, { method: 'POST', raw: options.raw })).user };
       profileScreen();
     } catch (e) { toast(e.message); }
   };
@@ -577,6 +635,8 @@ function profileScreen() {
     el('button', { type: 'button', className: 'primary ghost', onclick: () => file.click() }, me.avatar ? t('ფოტოს შეცვლა') : t('პროფილის ფოტოს დამატება')),
     me.avatar ? el('button', { type: 'button', className: 'primary ghost', onclick: () => setAvatar({ url: '/api/avatar/remove' }) }, t('ფოტოს წაშლა')) : null,
     inApp() ? null : el('a', { className: 'primary', href: APK }, t('Android აპის ჩამოტვირთვა')),
+    me.hasCode ? null : el('p', { className: 'warn' }, t('აღდგენის კოდი ჯერ არ გაქვს. აიღე, რომ პაროლი არ დაგეკარგოს.')),
+    el('button', { type: 'button', className: 'primary ghost', onclick: askCode }, me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება')),
     el('button', { type: 'button', className: 'primary ghost', onclick: async () => {
       try { await api('/api/logout', { method: 'POST' }); signedOut(); } catch (e) { toast(e.message); }
     } }, t('გასვლა')),
@@ -590,10 +650,11 @@ async function render() {
   view.leave?.();
   view = {};
   document.querySelector('.shade')?.remove();
-  app.classList.toggle('sky', !me || location.hash === '#/privacy');
+  app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
+  if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   if (!me) {
-    const form = /^#\/(login|register)$/.exec(location.hash);
+    const form = /^#\/(login|register|recover)$/.exec(location.hash);
     return form ? authScreen(form[1]) : welcomeScreen();
   }
   const route = /^#\/(chat|group|groupinfo)\/(\d+)$/.exec(location.hash);
@@ -624,8 +685,8 @@ function enablePush() {
   api('/api/push-config').then(({ config }) => config && window.NuboNative.enablePush(JSON.stringify(config))).catch(() => {});
 }
 window.nuboPushToken = (token) => { if (me) api('/api/push-token', { method: 'POST', body: { token, lang } }).catch(() => {}); };
-function signedIn(user) { me = user; connect(); enablePush(); location.hash = '#/'; render(); }
-function signedOut() { me = null; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
+function signedIn(user, code) { me = user; newCode = code || null; connect(); enablePush(); history.replaceState(null, '', '#/'); render(); }
+function signedOut() { me = null; newCode = null; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
 
 addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => {

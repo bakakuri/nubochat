@@ -115,8 +115,27 @@ nav .soon{color:#6B6C82}
 .apk,.legal{display:flex;align-items:center;justify-content:center;flex:none}
 .apk{height:44px;margin-top:4px;color:#3A2CA8;font-size:14px;font-weight:700}
 .legal{min-height:32px;color:#34365A;font-size:12px}
-.auth{margin:auto 0;padding:16px;border-radius:30px;text-align:center}
-.auth .tabs{margin:0 0 14px;background:rgba(255,255,255,.45)}
+.art{flex:none;align-self:center;width:min(236px,80%);height:min(236px,30vh);object-fit:contain}
+.landing h1.title{margin-top:8px;font-size:26px}
+.sub{margin-top:4px;text-align:center;font-size:14px;line-height:1.45;color:#2B2D4F}
+.auth{flex:none;margin-top:14px;padding:16px;border-radius:28px;text-align:center}
+.field.withbtn{display:flex;align-items:center;padding-right:4px}
+.field.withbtn input{flex:1;min-width:0;height:46px;border:0;outline:0;background:transparent;padding:0}
+.field.withbtn:focus-within{outline:2px solid #5443D6}
+.eye{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:#4A4C6E}
+.eye.on{color:#5443D6}
+.eye svg{width:20px;height:20px}
+.forgot{display:flex;justify-content:flex-end;align-items:center;min-height:36px;margin-top:-6px;color:#3A2CA8;font-size:14px;font-weight:700}
+.auth .error:empty{display:none}
+.note{margin:10px 8px 0;text-align:center;font-size:13px;line-height:1.45;color:#2B2D4F}
+.foot{flex:none;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:6px;font-size:14px;color:#2B2D4F}
+.foot a{display:flex;align-items:center;min-height:44px;color:#3A2CA8;font-weight:700}
+.code{display:block;margin-bottom:12px;padding:14px 8px;border-radius:18px;background:#fff;font:700 19px ui-monospace,monospace;letter-spacing:1px;word-break:break-word;user-select:all;-webkit-user-select:all}
+.auth .primary.second{margin-top:0}
+.sheet .field{border-color:#D9DAEA}
+.sheet .eye{width:44px;min-height:44px}
+.sheet .ask{padding:8px 8px 12px;text-align:center;font-weight:600}
+.warn{margin-top:14px;font-size:13px;font-weight:600;color:#8A4B00}
 .policy{margin-top:14px;padding:18px 20px;border-radius:26px;background:rgba(255,255,255,.72)}
 .policy h2{font-size:16px;margin:14px 0 4px}
 .policy h2:first-child{margin-top:0}

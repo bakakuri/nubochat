@@ -1,5 +1,5 @@
 'use strict';
-// Nubo სერვერი: რეგისტრაცია, შესვლა, 1-ზე-1 ჩატი. გარე ბიბლიოთეკების გარეშე.
+// Nubo სერვერი: რეგისტრაცია, პირადი და ჯგუფური ჩატი, ფოტო, ხმოვანი. გარე ბიბლიოთეკების გარეშე.
 const http = require('node:http');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -14,6 +14,8 @@ const PHOTOS = path.join(DATA, 'photos');
 const PUBLIC = path.join(__dirname, '..', 'public');
 const DAY = 86400000;
 const SESSION_DAYS = 30;
+const GROUP_MAX = 50;
+const VOICE_MAX_SEC = 120;
 fs.mkdirSync(PHOTOS, { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA, 'nubo.db'));
@@ -33,8 +35,34 @@ CREATE INDEX IF NOT EXISTS msg_photo ON messages(photo);
 CREATE TABLE IF NOT EXISTS push_tokens(
   token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS push_user ON push_tokens(user_id);
+CREATE TABLE IF NOT EXISTS rooms(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, owner INTEGER NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS members(
+  room_id INTEGER NOT NULL, user_id INTEGER NOT NULL, added INTEGER NOT NULL,
+  since_id INTEGER NOT NULL DEFAULT 0, last_read INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(room_id, user_id));
+CREATE INDEX IF NOT EXISTS member_user ON members(user_id);
 `);
 const q = (sql) => db.prepare(sql);
+
+// ---- ძველი ბაზის განახლება (მონაცემები რჩება) ----
+if (db.prepare('PRAGMA user_version').get().user_version < 2) {
+  const backup = path.join(DATA, 'nubo-before-v2.db');
+  if (q('SELECT 1 FROM users LIMIT 1').get() && !fs.existsSync(backup)) db.exec(`VACUUM INTO '${backup.replace(/'/g, "''")}'`);
+  const add = (table, column, type) => {
+    if (!q(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  };
+  add('users', 'avatar', 'TEXT');
+  add('messages', 'group_id', 'INTEGER');
+  add('messages', 'voice', 'TEXT');
+  add('messages', 'dur', 'INTEGER');
+  add('messages', 'edited', 'INTEGER');
+  add('messages', 'deleted', 'INTEGER');
+  db.exec('PRAGMA user_version = 2');
+}
+db.exec(`
+CREATE INDEX IF NOT EXISTS msg_group ON messages(group_id, id);
+CREATE INDEX IF NOT EXISTS msg_voice ON messages(voice);
+`);
 const scrypt = promisify(crypto.scrypt);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
@@ -94,7 +122,7 @@ function cookie(req, value, maxAge) {
 function currentUser(req) {
   const t = cookieToken(req);
   if (!t) return null;
-  return q(`SELECT u.id, u.username, u.name FROM sessions s JOIN users u ON u.id = s.user_id
+  return q(`SELECT u.id, u.username, u.name, u.avatar FROM sessions s JOIN users u ON u.id = s.user_id
             WHERE s.token = ? AND s.expires > ?`).get(sha(t), Date.now()) || null;
 }
 function startSession(req, res, user) {
@@ -103,31 +131,103 @@ function startSession(req, res, user) {
   send(res, 200, { user }, { 'Set-Cookie': cookie(req, token, SESSION_DAYS * 86400) });
 }
 function peer(id, meId) {
-  const u = Number.isSafeInteger(id) && id !== meId && q('SELECT id, username, name FROM users WHERE id = ?').get(id);
+  const u = Number.isSafeInteger(id) && id !== meId && q('SELECT id, username, name, avatar FROM users WHERE id = ?').get(id);
   if (!u) throw new Fail(404, 'მომხმარებელი ვერ მოიძებნა');
   return u;
 }
-function saveMessage(me, to, body, photo) {
-  const r = q('INSERT INTO messages(sender, recipient, body, photo, created) VALUES(?,?,?,?,?)').run(me.id, to.id, body, photo, Date.now());
-  const msg = q('SELECT id, sender, recipient, body, photo, created, read_at FROM messages WHERE id = ?').get(r.lastInsertRowid);
-  push(to.id, 'message', msg);
-  push(me.id, 'message', msg);
-  notify(to.id, me, msg).catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message));
+// ჯგუფი ჩანს მხოლოდ წევრისთვის.
+function room(id, meId) {
+  const r = Number.isSafeInteger(id) && q(`SELECT r.id, r.name, r.owner, m.since_id FROM rooms r
+    JOIN members m ON m.room_id = r.id WHERE r.id = ? AND m.user_id = ?`).get(id, meId);
+  if (!r) throw new Fail(404, 'ჯგუფი ვერ მოიძებნა');
+  return r;
+}
+// ვის ვწერთ: ადამიანს (to) თუ ჯგუფს (group).
+const target = (me, to, group) => (Number(group) ? { room: room(Number(group), me.id) } : { user: peer(Number(to), me.id) });
+
+const MSG = `SELECT m.id, m.sender, m.recipient, m.group_id, m.body, m.photo, m.voice, m.dur, m.created, m.read_at,
+  m.edited, m.deleted, u.name AS sender_name FROM messages m JOIN users u ON u.id = m.sender`;
+const getMessage = (id) => q(`${MSG} WHERE m.id = ?`).get(id);
+const memberIds = (roomId) => q('SELECT user_id FROM members WHERE room_id = ?').all(roomId).map((r) => r.user_id);
+function audience(msg) {
+  if (!msg.group_id) return [msg.sender, msg.recipient];
+  return q('SELECT user_id FROM members WHERE room_id = ? AND since_id < ?').all(msg.group_id, msg.id).map((r) => r.user_id);
+}
+const broadcast = (event, msg) => audience(msg).forEach((id) => push(id, event, msg));
+
+function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null }) {
+  const r = q('INSERT INTO messages(sender, recipient, group_id, body, photo, voice, dur, created) VALUES(?,?,?,?,?,?,?,?)')
+    .run(me.id, to.user ? to.user.id : 0, to.room ? to.room.id : null, body, photo, voice, dur, Date.now());
+  const msg = getMessage(r.lastInsertRowid);
+  broadcast('message', msg);
+  notify(me, to, msg).catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message));
   return msg;
 }
 
 // ტელეფონის შეტყობინება. ტექსტი განზრახ არ იგზავნება Google-ის გავლით.
-async function notify(userId, from, msg) {
-  const tokens = q(`SELECT p.token FROM push_tokens p JOIN sessions s ON s.token = p.session
-                    WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now()).map((r) => r.token);
-  const dead = await fcm.send(tokens, { title: from.name, body: msg.photo ? 'ახალი ფოტო' : 'ახალი შეტყობინება', chat: String(from.id) });
-  for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
+async function notify(from, to, msg) {
+  const what = msg.photo ? 'ახალი ფოტო' : msg.voice ? 'ხმოვანი შეტყობინება' : 'ახალი შეტყობინება';
+  const note = to.room
+    ? { title: to.room.name, body: `${from.name}: ${what}`, chat: `g${to.room.id}` }
+    : { title: from.name, body: what, chat: String(from.id) };
+  for (const userId of audience(msg)) {
+    if (userId === from.id) continue;
+    const tokens = q(`SELECT p.token FROM push_tokens p JOIN sessions s ON s.token = p.session
+                      WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now()).map((r) => r.token);
+    const dead = await fcm.send(tokens, note);
+    for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
+  }
 }
+
+// ---- ფაილები ----
+const MIME = { jpg: 'image/jpeg', png: 'image/png', webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4' };
+const startsWith = (data, hex, at = 0) => data.subarray(at, at + hex.length / 2).equals(Buffer.from(hex, 'hex'));
+const imageType = (d) => (startsWith(d, 'ffd8ff') ? 'jpg' : startsWith(d, '89504e470d0a1a0a') ? 'png' : null);
+const audioType = (d) => (startsWith(d, '1a45dfa3') ? 'webm' : startsWith(d, '4f676753') ? 'ogg' : startsWith(d, '66747970', 4) ? 'm4a' : null);
+function saveFile(data, ext) {
+  const name = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
+  fs.writeFileSync(path.join(PHOTOS, name), data);
+  return name;
+}
+const removeFile = (name) => { if (name) fs.rm(path.join(PHOTOS, name), { force: true }, () => {}); };
+// Range საჭიროა, რომ iPhone-მა ხმოვანი დაუკრას.
+function sendFile(req, res, name) {
+  const file = path.join(PHOTOS, name);
+  let size;
+  try { size = fs.statSync(file).size; } catch { throw new Fail(404, 'ვერ მოიძებნა'); }
+  const headers = { 'Content-Type': MIME[name.split('.')[1]], 'Cache-Control': 'private, max-age=31536000', 'Accept-Ranges': 'bytes' };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  let start = 0;
+  let end = size - 1;
+  if (range && (range[1] || range[2])) {
+    if (range[1]) { start = Number(range[1]); if (range[2]) end = Math.min(end, Number(range[2])); }
+    else start = Math.max(0, size - Number(range[2]));
+    if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+  } else res.writeHead(200, { ...headers, 'Content-Length': size });
+  return fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+}
+
+// ---- ჯგუფები ----
+function addMember(roomId, userId) {
+  const last = q('SELECT COALESCE(MAX(id), 0) AS id FROM messages').get().id;
+  q('INSERT OR IGNORE INTO members(room_id, user_id, added, since_id, last_read) VALUES(?,?,?,?,?)').run(roomId, userId, Date.now(), last, last);
+}
+function removeMember(r, userId) {
+  q('DELETE FROM members WHERE room_id = ? AND user_id = ?').run(r.id, userId);
+  const next = q('SELECT user_id FROM members WHERE room_id = ? ORDER BY added, rowid LIMIT 1').get(r.id);
+  if (!next) {
+    for (const m of q('SELECT photo, voice FROM messages WHERE group_id = ?').all(r.id)) { removeFile(m.photo); removeFile(m.voice); }
+    q('DELETE FROM messages WHERE group_id = ?').run(r.id);
+    q('DELETE FROM rooms WHERE id = ?').run(r.id);
+  } else if (r.owner === userId) q('UPDATE rooms SET owner = ? WHERE id = ?').run(next.user_id, r.id);
+}
+const groupChanged = (roomId, ids) => ids.forEach((id) => push(id, 'group', { id: roomId }));
 
 // ---- API ----
 async function api(req, res, url) {
   const route = `${req.method} ${url.pathname}`;
-  if (route === 'GET /api/health') return send(res, 200, { ok: true, push: !!fcm.clientConfig() });
+  if (route === 'GET /api/health') return send(res, 200, { ok: true, push: !!fcm.clientConfig(), version: 2 });
   // სხვა საიტიდან მოთხოვნის გაგზავნა ამ სათაურის გარეშე ვერ მოხერხდება (CSRF).
   if (req.method !== 'GET' && req.headers['x-nubo'] !== '1') throw new Fail(403, 'აკრძალულია');
   const ip = clientIp(req);
@@ -150,7 +250,7 @@ async function api(req, res, url) {
       if (/UNIQUE/.test(e.message)) throw new Fail(409, 'ეს სახელი დაკავებულია');
       throw e;
     }
-    return startSession(req, res, { id, username, name });
+    return startSession(req, res, { id, username, name, avatar: null });
   }
 
   if (route === 'POST /api/login') {
@@ -161,7 +261,7 @@ async function api(req, res, url) {
     const u = q('SELECT * FROM users WHERE username = ?').get(username);
     const hash = await scrypt(String(b.password || '').slice(0, 100), u ? u.salt : 'nubo', 64);
     if (!u || !crypto.timingSafeEqual(hash, u.hash)) throw new Fail(401, 'სახელი ან პაროლი არასწორია');
-    return startSession(req, res, { id: u.id, username: u.username, name: u.name });
+    return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar });
   }
 
   const me = currentUser(req);
@@ -190,67 +290,179 @@ async function api(req, res, url) {
     const term = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '');
     if (!/^[a-z0-9_]{2,24}$/.test(term)) return send(res, 200, { users: [] });
     limit(`find:${me.id}`, 60, 60000);
-    const users = q(`SELECT id, username, name FROM users WHERE username LIKE ? ESCAPE '\\' AND id != ? ORDER BY username LIMIT 20`)
+    const users = q(`SELECT id, username, name, avatar FROM users WHERE username LIKE ? ESCAPE '\\' AND id != ? ORDER BY username LIMIT 20`)
       .all(term.replace(/_/g, '\\_') + '%', me.id);
     return send(res, 200, { users });
   }
   if (route === 'GET /api/user') return send(res, 200, { user: peer(Number(url.searchParams.get('id')), me.id) });
 
   if (route === 'GET /api/chats') {
-    const chats = q(`
+    const direct = q(`
       WITH mine AS (
         SELECT CASE WHEN sender = ?1 THEN recipient ELSE sender END AS peer, MAX(id) AS last
-        FROM messages WHERE sender = ?1 OR recipient = ?1 GROUP BY peer)
-      SELECT u.id, u.username, u.name, m.body, m.photo, m.created, m.sender,
-        (SELECT COUNT(*) FROM messages x WHERE x.sender = u.id AND x.recipient = ?1 AND x.read_at IS NULL) AS unread
-      FROM mine JOIN users u ON u.id = mine.peer JOIN messages m ON m.id = mine.last
-      ORDER BY m.id DESC`).all(me.id);
+        FROM messages WHERE group_id IS NULL AND (sender = ?1 OR recipient = ?1) GROUP BY peer)
+      SELECT u.id, u.username, u.name, u.avatar, m.id AS last, m.body, m.photo, m.voice, m.deleted, m.created, m.sender,
+        (SELECT COUNT(*) FROM messages x WHERE x.sender = u.id AND x.recipient = ?1 AND x.group_id IS NULL
+          AND x.read_at IS NULL AND x.deleted IS NULL) AS unread
+      FROM mine JOIN users u ON u.id = mine.peer JOIN messages m ON m.id = mine.last`).all(me.id);
+    const groups = q(`
+      SELECT r.id, r.name, 1 AS grp, COALESCE(m.id, 0) AS last, m.body, m.photo, m.voice, m.deleted,
+        COALESCE(m.created, mb.added) AS created, m.sender, u.name AS sender_name,
+        (SELECT COUNT(*) FROM messages x WHERE x.group_id = r.id AND x.id > mb.last_read AND x.sender != ?1 AND x.deleted IS NULL) AS unread
+      FROM members mb JOIN rooms r ON r.id = mb.room_id
+        LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE group_id = r.id AND id > mb.since_id)
+        LEFT JOIN users u ON u.id = m.sender
+      WHERE mb.user_id = ?1`).all(me.id);
+    const chats = [...direct, ...groups].sort((a, b) => b.created - a.created || b.last - a.last);
     return send(res, 200, { chats });
   }
 
   if (route === 'GET /api/messages') {
-    const other = peer(Number(url.searchParams.get('with')), me.id);
+    const to = target(me, url.searchParams.get('with'), url.searchParams.get('group'));
     const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
-    const rows = q(`SELECT id, sender, recipient, body, photo, created, read_at FROM messages
-      WHERE ((sender = ?1 AND recipient = ?2) OR (sender = ?2 AND recipient = ?1)) AND id < ?3
-      ORDER BY id DESC LIMIT 50`).all(me.id, other.id, before);
+    const rows = to.room
+      ? q(`${MSG} WHERE m.group_id = ? AND m.id > ? AND m.id < ? ORDER BY m.id DESC LIMIT 50`).all(to.room.id, to.room.since_id, before)
+      : q(`${MSG} WHERE m.group_id IS NULL AND ((m.sender = ?1 AND m.recipient = ?2) OR (m.sender = ?2 AND m.recipient = ?1))
+           AND m.id < ?3 ORDER BY m.id DESC LIMIT 50`).all(me.id, to.user.id, before);
     return send(res, 200, { messages: rows.reverse(), more: rows.length === 50 });
   }
 
   if (route === 'POST /api/messages') {
     const b = await readJson(req);
-    const to = peer(Number(b.to), me.id);
+    const to = target(me, b.to, b.group);
     const body = String(b.body || '').trim();
     if (!body || body.length > 4000) throw new Fail(400, 'შეტყობინება ცარიელია ან ძალიან გრძელია');
     limit(`msg:${me.id}`, 30, 10000);
-    return send(res, 200, { message: saveMessage(me, to, body, null) });
+    return send(res, 200, { message: saveMessage(me, to, { body }) });
+  }
+
+  if (route === 'POST /api/messages/edit' || route === 'POST /api/messages/delete') {
+    const b = await readJson(req);
+    const msg = Number.isSafeInteger(Number(b.id)) && getMessage(Number(b.id));
+    if (!msg || msg.sender !== me.id || msg.deleted) throw new Fail(404, 'შეტყობინება ვერ მოიძებნა');
+    if (msg.group_id) room(msg.group_id, me.id);
+    limit(`change:${me.id}`, 30, 10000);
+    if (route.endsWith('/edit')) {
+      const body = String(b.body || '').trim();
+      if (msg.photo || msg.voice) throw new Fail(400, 'მხოლოდ ტექსტის რედაქტირება შეიძლება');
+      if (!body || body.length > 4000) throw new Fail(400, 'შეტყობინება ცარიელია ან ძალიან გრძელია');
+      if (body !== msg.body) q('UPDATE messages SET body = ?, edited = ? WHERE id = ?').run(body, Date.now(), msg.id);
+    } else {
+      q("UPDATE messages SET body = '', photo = NULL, voice = NULL, dur = NULL, deleted = ? WHERE id = ?").run(Date.now(), msg.id);
+      removeFile(msg.photo);
+      removeFile(msg.voice);
+    }
+    const changed = getMessage(msg.id);
+    broadcast('update', changed);
+    return send(res, 200, { message: changed });
   }
 
   if (route === 'POST /api/read') {
     const b = await readJson(req);
-    const other = peer(Number(b.with), me.id);
-    const r = q('UPDATE messages SET read_at = ? WHERE sender = ? AND recipient = ? AND read_at IS NULL').run(Date.now(), other.id, me.id);
-    if (r.changes) { push(other.id, 'read', { by: me.id }); push(me.id, 'read', { by: me.id }); }
+    const to = target(me, b.with, b.group);
+    if (to.room) {
+      const r = q(`UPDATE members SET last_read = (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?1)
+        WHERE room_id = ?1 AND user_id = ?2 AND last_read < (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?1)`).run(to.room.id, me.id);
+      if (r.changes) push(me.id, 'read', { by: me.id, group: to.room.id });
+    } else {
+      const r = q('UPDATE messages SET read_at = ? WHERE sender = ? AND recipient = ? AND group_id IS NULL AND read_at IS NULL')
+        .run(Date.now(), to.user.id, me.id);
+      if (r.changes) { push(to.user.id, 'read', { by: me.id }); push(me.id, 'read', { by: me.id }); }
+    }
     return send(res, 200, {});
   }
 
   if (route === 'POST /api/photos') {
-    const to = peer(Number(url.searchParams.get('to')), me.id);
+    const to = target(me, url.searchParams.get('to'), url.searchParams.get('group'));
     limit(`photo:${me.id}`, 20, 600000);
     const data = await readBody(req, 3 * 1024 * 1024);
-    const ext = data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? 'jpg'
-      : data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'png' : null;
+    const ext = imageType(data);
     if (!ext) throw new Fail(400, 'მხოლოდ JPG ან PNG ფოტო');
-    const name = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
-    fs.writeFileSync(path.join(PHOTOS, name), data);
-    return send(res, 200, { message: saveMessage(me, to, '', name) });
+    return send(res, 200, { message: saveMessage(me, to, { photo: saveFile(data, ext) }) });
   }
 
-  const photo = req.method === 'GET' && /^\/api\/photos\/([a-f0-9]{32}\.(jpg|png))$/.exec(url.pathname);
-  if (photo) {
-    if (!q('SELECT 1 FROM messages WHERE photo = ? AND (sender = ? OR recipient = ?)').get(photo[1], me.id, me.id)) throw new Fail(404, 'ვერ მოიძებნა');
-    res.writeHead(200, { 'Content-Type': photo[2] === 'jpg' ? 'image/jpeg' : 'image/png', 'Cache-Control': 'private, max-age=31536000' });
-    return fs.createReadStream(path.join(PHOTOS, photo[1])).on('error', () => res.destroy()).pipe(res);
+  if (route === 'POST /api/voice') {
+    const to = target(me, url.searchParams.get('to'), url.searchParams.get('group'));
+    limit(`voice:${me.id}`, 30, 600000);
+    const data = await readBody(req, 3 * 1024 * 1024);
+    const ext = audioType(data);
+    if (!ext) throw new Fail(400, 'ხმოვანის ფორმატი ვერ ვიცანი');
+    const dur = Math.min(VOICE_MAX_SEC, Math.max(1, Math.round(Number(url.searchParams.get('dur')) || 1)));
+    return send(res, 200, { message: saveMessage(me, to, { voice: saveFile(data, ext), dur }) });
+  }
+
+  const media = req.method === 'GET' && /^\/api\/(photos|voice)\/([a-f0-9]{32}\.(jpg|png|webm|ogg|m4a))$/.exec(url.pathname);
+  if (media) {
+    const column = media[1] === 'voice' ? 'voice' : 'photo';
+    const visible = q(`SELECT 1 FROM messages m WHERE m.${column} = ?1 AND (
+      (m.group_id IS NULL AND (m.sender = ?2 OR m.recipient = ?2)) OR
+      EXISTS(SELECT 1 FROM members x WHERE x.room_id = m.group_id AND x.user_id = ?2 AND x.since_id < m.id))`).get(media[2], me.id);
+    if (!visible) throw new Fail(404, 'ვერ მოიძებნა');
+    return sendFile(req, res, media[2]);
+  }
+
+  // ---- პროფილის ფოტო ----
+  if (route === 'POST /api/avatar' || route === 'POST /api/avatar/remove') {
+    limit(`avatar:${me.id}`, 10, 600000);
+    let name = null;
+    if (route === 'POST /api/avatar') {
+      const data = await readBody(req, 1024 * 1024);
+      const ext = imageType(data);
+      if (!ext) throw new Fail(400, 'მხოლოდ JPG ან PNG ფოტო');
+      name = saveFile(data, ext);
+    }
+    const old = q('SELECT avatar FROM users WHERE id = ?').get(me.id).avatar;
+    q('UPDATE users SET avatar = ? WHERE id = ?').run(name, me.id);
+    removeFile(old);
+    return send(res, 200, { user: { ...me, avatar: name } });
+  }
+  const face = req.method === 'GET' && /^\/api\/avatars\/([a-f0-9]{32}\.(jpg|png))$/.exec(url.pathname);
+  if (face) {
+    if (!q('SELECT 1 FROM users WHERE avatar = ?').get(face[1])) throw new Fail(404, 'ვერ მოიძებნა');
+    return sendFile(req, res, face[1]);
+  }
+
+  // ---- ჯგუფები ----
+  if (route === 'POST /api/groups') {
+    const b = await readJson(req);
+    const name = String(b.name || '').trim();
+    if (!name || name.length > 40) throw new Fail(400, 'ჩაწერე ჯგუფის სახელი (მაქს. 40 სიმბოლო)');
+    const ids = [...new Set((Array.isArray(b.members) ? b.members : []).map(Number))].filter((id) => id !== me.id);
+    if (!ids.length || ids.length >= GROUP_MAX) throw new Fail(400, `აირჩიე 1-დან ${GROUP_MAX - 1}-მდე წევრი`);
+    ids.forEach((id) => peer(id, me.id));
+    limit(`group:${me.id}`, 10, 3600000);
+    const id = Number(q('INSERT INTO rooms(name, owner, created) VALUES(?,?,?)').run(name, me.id, Date.now()).lastInsertRowid);
+    [me.id, ...ids].forEach((u) => addMember(id, u));
+    groupChanged(id, [me.id, ...ids]);
+    return send(res, 200, { group: { id, name, owner: me.id } });
+  }
+  if (route === 'GET /api/group') {
+    const r = room(Number(url.searchParams.get('id')), me.id);
+    const members = q(`SELECT u.id, u.username, u.name, u.avatar FROM members m JOIN users u ON u.id = m.user_id
+      WHERE m.room_id = ? ORDER BY m.added, m.rowid`).all(r.id);
+    return send(res, 200, { group: { id: r.id, name: r.name, owner: r.owner }, members });
+  }
+  if (route === 'POST /api/group/add') {
+    const b = await readJson(req);
+    const r = room(Number(b.group), me.id);
+    if (r.owner !== me.id) throw new Fail(403, 'წევრის დამატება მხოლოდ ჯგუფის შემქმნელს შეუძლია');
+    const user = peer(Number(b.user), me.id);
+    if (memberIds(r.id).length >= GROUP_MAX) throw new Fail(400, 'ჯგუფი სავსეა');
+    limit(`member:${me.id}`, 60, 600000);
+    addMember(r.id, user.id);
+    groupChanged(r.id, memberIds(r.id));
+    return send(res, 200, {});
+  }
+  if (route === 'POST /api/group/remove') {
+    const b = await readJson(req);
+    const r = room(Number(b.group), me.id);
+    const userId = Number(b.user);
+    if (userId !== me.id && r.owner !== me.id) throw new Fail(403, 'წევრის წაშლა მხოლოდ ჯგუფის შემქმნელს შეუძლია');
+    const ids = memberIds(r.id);
+    if (!ids.includes(userId)) throw new Fail(404, 'მომხმარებელი ჯგუფში არ არის');
+    removeMember(r, userId);
+    groupChanged(r.id, ids);
+    return send(res, 200, {});
   }
 
   if (route === 'GET /api/events') {

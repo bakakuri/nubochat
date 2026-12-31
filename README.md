@@ -7,6 +7,12 @@ Nubo — https://nubochat.online
 - `android/` — Android აპი (საიტს ხსნის აპის სახით). APK-ს GitHub Actions აწყობს:
   https://github.com/bakakuri/nubochat/releases/download/apk/nubo.apk
 
+## რას აკეთებს
+
+რეგისტრაცია, პირადი და ჯგუფური ჩატი (50 წევრამდე), ფოტო, ხმოვანი (2 წუთამდე), ტექსტის რედაქტირება, წაშლა ყველასთვის, პროფილის ფოტო.
+
+ბაზის სტრუქტურის განახლებამდე სერვერი ერთხელ ინახავს ასლს: `nubo-before-v2.db` (იმავე volume-ში).
+
 ## განახლება (ტერმუქსიდან)
 
     ssh -t root@SERVER 'cd nubochat && git pull && ./deploy.sh'

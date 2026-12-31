@@ -3,7 +3,7 @@ const app = document.getElementById('app');
 const APK = 'https://github.com/bakakuri/nubochat/releases/download/apk/nubo.apk';
 let me = null;
 let events = null;
-let view = {};      // მიმდინარე ეკრანი: { onMessage, onRead, refresh }
+let view = {};      // მიმდინარე ეკრანი: { onMessage, onUpdate, onRead, onGroup, refresh, leave }
 let renderId = 0;
 
 // ---- დამხმარეები (ტექსტი ყოველთვის textContent-ით ჩაისმის) ----
@@ -22,6 +22,8 @@ const ICONS = {
   phone: 'M5 4h4l2 5-3 2a11 11 0 005 5l2-3 5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0', plus: 'M12 5v14M5 12h14', back: 'M15 5l-7 7 7 7',
   photo: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4', send: 'M4 12l16-8-6 16-2-6z',
+  mic: 'M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3', close: 'M6 6l12 12M18 6L6 18',
+  play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', more: 'M12 5h.01M12 12h.01M12 19h.01',
 };
 function icon(name) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -33,7 +35,10 @@ function icon(name) {
   s.append(p);
   return s;
 }
-const avatar = (u, small) => el('div', { className: `av c${u.id % 5}${small ? ' small' : ''}` }, [...u.name][0].toUpperCase());
+const avatar = (u, small) => el('div', { className: `av c${u.id % 5}${small ? ' small' : ''}` },
+  u.avatar ? el('img', { src: `/api/avatars/${u.avatar}`, alt: '' }) : [...u.name][0].toUpperCase());
+const duration = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const preview = (m) => (m.deleted ? 'წაშლილი შეტყობინება' : m.photo ? 'ფოტო' : m.voice ? 'ხმოვანი' : m.body);
 const time = (t) => new Date(t).toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' });
 function toast(text) {
   const t = el('div', { className: 'toast', role: 'status' }, text);
@@ -59,7 +64,55 @@ function nav(active) {
   const soon = (ic, label) => el('button', { type: 'button', className: 'soon', onclick: () => toast(`${label}: მალე დაემატება`) }, icon(ic), label);
   return el('nav', { className: 'glass' }, item('#/', 'chats', 'chat', 'ჩატები'), soon('grid', 'სივრცეები'), soon('pin', 'რუკა'), soon('phone', 'ზარები'), item('#/profile', 'profile', 'user', 'პროფილი'));
 }
-const back = () => el('button', { type: 'button', className: 'round', 'aria-label': 'უკან', onclick: () => (location.hash = '#/') }, icon('back'));
+const back = (to = '#/') => el('button', { type: 'button', className: 'round', 'aria-label': 'უკან', onclick: () => (location.hash = to) }, icon('back'));
+const userRow = (u, props = {}, ...extra) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { className: 'row', ...(props.onclick ? { type: 'button' } : {}), ...props },
+  avatar(u), el('div', { className: 'mid' }, el('b', {}, u.name), el('div', { className: 'muted' }, `@${u.username}`)), ...extra);
+
+// ---- ქვედა მენიუ ----
+function sheet(actions) {
+  const close = () => shade.remove();
+  const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) close(); } },
+    el('div', { className: 'sheet glass' }, ...actions.map(([label, fn, danger]) => el('button', { type: 'button', className: danger ? 'danger' : '', onclick: () => { close(); fn(); } }, label)),
+      el('button', { type: 'button', onclick: close }, 'გაუქმება')));
+  document.body.append(shade);
+}
+
+// ---- ხმოვანის დაკვრა (ერთდროულად მხოლოდ ერთი) ----
+let player = null; // { audio, name, paint }
+function stopPlayer() {
+  if (!player) return;
+  player.audio.pause();
+  const { paint } = player;
+  player = null;
+  paint(false, 0);
+}
+function voiceNode(m) {
+  const button = el('button', { type: 'button', className: 'play', 'aria-label': 'ხმოვანის მოსმენა' }, icon('play'));
+  const label = el('span', {}, `ხმოვანი · ${duration(m.dur)}`);
+  const bar = el('progress', { max: m.dur, value: 0 });
+  const paint = (playing, at) => {
+    button.replaceChildren(icon(playing ? 'pause' : 'play'));
+    bar.value = at;
+    label.textContent = at ? `${duration(at)} / ${duration(m.dur)}` : `ხმოვანი · ${duration(m.dur)}`;
+  };
+  button.addEventListener('click', () => {
+    if (player?.name === m.voice) {
+      player.paint = paint;
+      if (player.audio.paused) player.audio.play(); else player.audio.pause();
+      return;
+    }
+    stopPlayer();
+    const audio = new Audio(`/api/voice/${m.voice}`);
+    const mine = player = { audio, name: m.voice, paint };
+    const update = () => player === mine && mine.paint(!audio.paused, audio.currentTime);
+    audio.addEventListener('timeupdate', update);
+    audio.addEventListener('play', update);
+    audio.addEventListener('pause', update);
+    audio.addEventListener('ended', stopPlayer);
+    audio.play().catch(() => { stopPlayer(); toast('ხმოვანი ვერ დაიკრა'); });
+  });
+  return el('div', { className: 'voice' }, button, el('div', {}, bar, label));
+}
 
 // ---- შესვლა / რეგისტრაცია ----
 function authScreen() {
@@ -106,42 +159,107 @@ async function chatsScreen(id) {
       list.replaceChildren(el('div', { className: 'empty' }, el('img', { src: '/empty.png', alt: '' }), el('p', {}, 'ჯერ ჩატი არ გაქვს. დააჭირე +-ს და მოძებნე მეგობარი მომხმარებლის სახელით.')));
       return;
     }
-    list.replaceChildren(el('div', { className: 'card glass' }, ...chats.map((c) => el('a', { className: 'row', href: `#/chat/${c.id}` },
-      avatar(c), el('div', { className: 'mid' },
-        el('div', { className: 'line' }, el('b', {}, c.name), el('span', { className: 'muted' }, time(c.created))),
-        el('div', { className: 'line' }, el('span', { className: 'muted' }, (c.sender === me.id ? 'შენ: ' : '') + (c.photo ? 'ფოტო' : c.body)), c.unread ? el('span', { className: 'badge' }, String(c.unread)) : null))))));
+    list.replaceChildren(el('div', { className: 'card glass' }, ...chats.map((c) => {
+      const who = c.sender === me.id ? 'შენ: ' : c.grp && c.sender ? `${c.sender_name}: ` : '';
+      const last = c.grp && !c.last ? 'ახალი ჯგუფი' : who + preview(c);
+      return el('a', { className: 'row', href: c.grp ? `#/group/${c.id}` : `#/chat/${c.id}` },
+        avatar(c), el('div', { className: 'mid' },
+          el('div', { className: 'line' }, el('b', {}, c.name), el('span', { className: 'muted' }, time(c.created))),
+          el('div', { className: 'line' }, el('span', { className: 'muted' }, last), c.unread ? el('span', { className: 'badge' }, String(c.unread)) : null)));
+    })));
   }
-  view = { onMessage: load, onRead: load, refresh: load };
+  view = { onMessage: load, onUpdate: load, onRead: load, onGroup: load, refresh: load };
   await load();
 }
 
 // ---- მომხმარებლის ძებნა ----
-function searchScreen(id) {
-  const results = el('div', { className: 'scroll' });
+function userSearch(id, results, row) {
   let timer;
   let seq = 0;
-  const input = el('input', { className: 'search', placeholder: 'მომხმარებლის სახელი, მაგ. nino', 'aria-label': 'მომხმარებლის ძებნა', autocapitalize: 'none', oninput: () => {
+  return el('input', { className: 'search', placeholder: 'მომხმარებლის სახელი, მაგ. nino', 'aria-label': 'მომხმარებლის ძებნა', autocapitalize: 'none', oninput: (e) => {
     clearTimeout(timer);
+    const term = e.target.value.trim();
     timer = setTimeout(async () => {
       const n = ++seq;
-      const term = input.value.trim();
       try {
         const { users } = await api(`/api/users?q=${encodeURIComponent(term)}`);
         if (id !== renderId || n !== seq) return;
         if (!users.length) return results.replaceChildren(el('div', { className: 'empty' }, term.length < 2 ? 'ჩაწერე მინიმუმ 2 ასო' : 'ვერავინ მოიძებნა'));
-        results.replaceChildren(el('div', { className: 'card glass' }, ...users.map((u) => el('a', { className: 'row', href: `#/chat/${u.id}` },
-          avatar(u), el('div', { className: 'mid' }, el('b', {}, u.name), el('div', { className: 'muted' }, `@${u.username}`))))));
-      } catch (e) { toast(e.message); }
+        results.replaceChildren(el('div', { className: 'card glass' }, ...users.map(row)));
+      } catch (err) { toast(err.message); }
     }, 250);
   } });
-  app.replaceChildren(el('div', { className: 'top' }, back(), el('h1', {}, 'ახალი ჩატი')), input, results, nav('chats'));
+}
+function searchScreen(id) {
+  const results = el('div');
+  const input = userSearch(id, results, (u) => userRow(u, { href: `#/chat/${u.id}` }));
+  app.replaceChildren(el('div', { className: 'top' }, back(), el('h1', {}, 'ახალი ჩატი')), input,
+    el('div', { className: 'scroll' }, el('a', { href: '#/newgroup', className: 'primary pill' }, 'ახალი ჯგუფი'), results), nav('chats'));
   input.focus();
+}
+function newGroupScreen(id) {
+  const picked = new Map();
+  const results = el('div');
+  const chips = el('div', { className: 'chips' });
+  const paint = () => chips.replaceChildren(...[...picked.values()].map((u) => el('button', { type: 'button', onclick: () => { picked.delete(u.id); paint(); } }, `${u.name} ✕`)));
+  const name = el('input', { className: 'search', placeholder: 'ჯგუფის სახელი', 'aria-label': 'ჯგუფის სახელი', maxLength: 40 });
+  const input = userSearch(id, results, (u) => userRow(u, { onclick: () => { picked.set(u.id, u); paint(); } }, el('span', { className: 'add' }, '+')));
+  const create = el('button', { type: 'button', className: 'primary pill', onclick: async () => {
+    create.disabled = true;
+    try {
+      const { group } = await api('/api/groups', { method: 'POST', body: { name: name.value, members: [...picked.keys()] } });
+      location.hash = `#/group/${group.id}`;
+    } catch (e) { toast(e.message); }
+    create.disabled = false;
+  } }, 'ჯგუფის შექმნა');
+  app.replaceChildren(el('div', { className: 'top' }, back('#/new'), el('h1', {}, 'ახალი ჯგუფი')), name, input, chips,
+    el('div', { className: 'scroll' }, results), create, nav('chats'));
+  name.focus();
+}
+async function groupInfoScreen(id, groupId) {
+  const body = el('div', { className: 'scroll' });
+  const title = el('h1', {});
+  app.replaceChildren(el('div', { className: 'top' }, back(`#/group/${groupId}`), title), body, nav('chats'));
+  let search = null;
+  async function load() {
+    const { group, members } = await api(`/api/group?id=${groupId}`);
+    if (id !== renderId) return;
+    const owner = group.owner === me.id;
+    const remove = async (user) => {
+      try {
+        await api('/api/group/remove', { method: 'POST', body: { group: groupId, user } });
+        if (user === me.id) location.hash = '#/'; else await load();
+      } catch (e) { toast(e.message); }
+    };
+    title.textContent = group.name;
+    if (owner && !search) {
+      const results = el('div');
+      const input = userSearch(id, results, (u) => userRow(u, { onclick: async () => {
+        try {
+          await api('/api/group/add', { method: 'POST', body: { group: groupId, user: u.id } });
+          input.value = '';
+          results.replaceChildren();
+          await load();
+        } catch (e) { toast(e.message); }
+      } }, el('span', { className: 'add' }, '+')));
+      search = el('div', {}, el('p', { className: 'section' }, 'წევრის დამატება'), input, results);
+    }
+    body.replaceChildren(
+      el('p', { className: 'section' }, `წევრები (${members.length})`),
+      el('div', { className: 'card glass' }, ...members.map((u) => userRow(u, {},
+        u.id === group.owner ? el('span', { className: 'muted' }, 'შემქმნელი') : null,
+        owner && u.id !== me.id ? el('button', { type: 'button', className: 'mini', onclick: () => sheet([[`${u.name} — ჯგუფიდან წაშლა`, () => remove(u.id), true]]) }, 'წაშლა') : null))),
+      search || el('span'),
+      el('button', { type: 'button', className: 'primary ghost pill', onclick: () => sheet([['ჯგუფიდან გასვლა', () => remove(me.id), true]]) }, 'ჯგუფიდან გასვლა'));
+  }
+  view = { onGroup: (g) => (g.id === groupId ? load() : null), refresh: load };
+  await load();
 }
 
 // ---- საუბარი ----
-async function shrink(file) {
+async function shrink(file, max = 1600) {
   const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = el('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
   const g = c.getContext('2d');
   g.fillStyle = '#fff';
@@ -149,9 +267,11 @@ async function shrink(file) {
   g.drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('ფოტო ვერ დამუშავდა'))), 'image/jpeg', 0.85));
 }
-async function chatScreen(id, peerId) {
-  const { user } = await api(`/api/user?id=${peerId}`);
+async function chatScreen(id, peerId, isGroup) {
+  const info = await api(isGroup ? `/api/group?id=${peerId}` : `/api/user?id=${peerId}`);
   if (id !== renderId) return;
+  const to = isGroup ? { group: peerId } : { to: peerId };
+  const toQuery = isGroup ? `group=${peerId}` : `to=${peerId}`;
   const box = el('div', { className: 'msgs' });
   const scroller = el('div', { className: 'scroll' }, box);
   const seen = new Map(); // id -> { msg, node }
@@ -160,30 +280,53 @@ async function chatScreen(id, peerId) {
   const toBottom = () => (scroller.scrollTop = scroller.scrollHeight);
   const atBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
 
+  function meta(m) {
+    const mine = m.sender === me.id;
+    const text = (m.edited && !m.deleted ? 'რედაქტირებული · ' : '') + time(m.created) + (mine && !isGroup && m.read_at && !m.deleted ? ' · წაკითხულია' : '');
+    return el('div', { className: 'time' }, text,
+      mine && !m.deleted ? el('button', { type: 'button', className: 'more', 'aria-label': 'შეტყობინების მენიუ', onclick: () => actions(m.id) }, icon('more')) : null);
+  }
   function bubble(m) {
     const mine = m.sender === me.id;
-    const content = m.photo
-      ? el('a', { href: `/api/photos/${m.photo}`, target: '_blank' }, el('img', { src: `/api/photos/${m.photo}`, alt: 'ფოტო', onload: () => { if (stick) toBottom(); } }))
+    const content = m.deleted ? el('i', { className: 'gone' }, 'შეტყობინება წაიშალა')
+      : m.photo ? el('a', { href: `/api/photos/${m.photo}`, target: '_blank' }, el('img', { src: `/api/photos/${m.photo}`, alt: 'ფოტო', onload: () => { if (stick) toBottom(); } }))
+      : m.voice ? voiceNode(m)
       : m.body;
-    return el('div', { className: mine ? 'bubble me' : 'bubble' }, content,
-      el('div', { className: 'time' }, time(m.created) + (mine && m.read_at ? ' · წაკითხულია' : '')));
+    const node = el('div', { className: mine ? 'bubble me' : 'bubble' },
+      isGroup && !mine ? el('div', { className: `who t${m.sender % 5}` }, m.sender_name) : null, content, meta(m));
+    node.addEventListener('contextmenu', (e) => {
+      const now = seen.get(m.id)?.msg;
+      if (!mine || !now || now.deleted) return;
+      e.preventDefault();
+      actions(m.id);
+    });
+    return node;
   }
   let stick = true;
   scroller.addEventListener('scroll', () => (stick = atBottom()));
   function put(m) {
-    const node = bubble(m);
     const old = seen.get(m.id);
-    if (old) old.node.replaceWith(node);
-    else {
-      const next = [...seen.keys()].filter((k) => k > m.id).sort((a, b) => a - b)[0];
-      next ? seen.get(next).node.before(node) : box.append(node);
+    if (old) {
+      // შიგთავსი თუ არ შეცვლილა, მხოლოდ დროის ხაზი ახლდება (ხმოვანი და ფოტო არ ითიშება).
+      if (['body', 'photo', 'voice', 'deleted'].every((k) => old.msg[k] === m[k])) old.node.querySelector('.time').replaceWith(meta(m));
+      else {
+        if (player && old.msg.voice === player.name) stopPlayer();
+        const node = bubble(m);
+        old.node.replaceWith(node);
+        old.node = node;
+      }
+      old.msg = m;
+      return;
     }
+    const node = bubble(m);
+    const next = [...seen.keys()].filter((k) => k > m.id).sort((a, b) => a - b)[0];
+    next ? seen.get(next).node.before(node) : box.append(node);
     seen.set(m.id, { msg: m, node });
   }
-  const markRead = () => { if (!document.hidden) api('/api/read', { method: 'POST', body: { with: peerId } }).catch(() => {}); };
+  const markRead = () => { if (!document.hidden) api('/api/read', { method: 'POST', body: isGroup ? { group: peerId } : { with: peerId } }).catch(() => {}); };
   async function load(before) {
     const first = !seen.size;
-    const data = await api(`/api/messages?with=${peerId}${before ? `&before=${before}` : ''}`);
+    const data = await api(`/api/messages?${isGroup ? 'group' : 'with'}=${peerId}${before ? `&before=${before}` : ''}`);
     if (id !== renderId) return;
     const follow = first || (!before && atBottom());
     const height = scroller.scrollHeight;
@@ -193,49 +336,182 @@ async function chatScreen(id, peerId) {
     if (!before) markRead();
   }
 
-  const input = el('input', { placeholder: 'შეტყობინება', 'aria-label': 'შეტყობინება', maxLength: 4000, autocomplete: 'off' });
+  // ---- რედაქტირება და წაშლა ----
+  let editing = null;
+  const editBar = el('div', { className: 'editbar glass', hidden: true }, el('span', {}, 'რედაქტირება'),
+    el('button', { type: 'button', className: 'mini', onclick: () => stopEdit() }, 'გაუქმება'));
+  function startEdit(m) {
+    editing = m.id;
+    editBar.hidden = false;
+    input.value = m.body;
+    toggle();
+    input.focus();
+  }
+  function stopEdit() {
+    editing = null;
+    editBar.hidden = true;
+    input.value = '';
+    toggle();
+  }
+  async function remove(messageId) {
+    try {
+      const { message } = await api('/api/messages/delete', { method: 'POST', body: { id: messageId } });
+      if (editing === messageId) stopEdit();
+      put(message);
+    } catch (e) { toast(e.message); }
+  }
+  function actions(messageId) {
+    const m = seen.get(messageId)?.msg;
+    if (!m || m.deleted) return;
+    sheet([
+      ...(m.body ? [['რედაქტირება', () => startEdit(m)]] : []),
+      ['წაშლა ყველასთვის', () => sheet([['ნამდვილად წაშალო?', () => remove(messageId), true]]), true],
+    ]);
+  }
+
+  // ---- ტექსტი და ფოტო ----
+  const input = el('input', { placeholder: 'შეტყობინება', 'aria-label': 'შეტყობინება', maxLength: 4000, autocomplete: 'off', oninput: () => toggle() });
   const file = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
     const f = file.files[0];
     file.value = '';
     if (!f) return;
     pick.disabled = true;
-    try { await api(`/api/photos?to=${peerId}`, { method: 'POST', raw: await shrink(f) }); }
+    try { await api(`/api/photos?${toQuery}`, { method: 'POST', raw: await shrink(f) }); }
     catch (e) { toast(e.message); }
     pick.disabled = false;
   } });
   const pick = el('button', { type: 'button', className: 'round', 'aria-label': 'ფოტოს გაგზავნა', onclick: () => file.click() }, icon('photo'));
-  const sendButton = el('button', { type: 'submit', className: 'round accent', 'aria-label': 'გაგზავნა' }, icon('send'));
+  const sendButton = el('button', { type: 'submit', className: 'round accent', 'aria-label': 'გაგზავნა', hidden: true }, icon('send'));
+  const micButton = el('button', { type: 'button', className: 'round accent', 'aria-label': 'ხმოვანის ჩაწერა', onclick: () => record() }, icon('mic'));
+  function toggle() {
+    const text = !!input.value.trim() || editing !== null;
+    sendButton.hidden = !text;
+    micButton.hidden = text;
+  }
   const form = el('form', { className: 'composer glass', onsubmit: async (e) => {
     e.preventDefault();
     const body = input.value.trim();
     if (!body || sendButton.disabled) return;
     sendButton.disabled = true;
     try {
-      const { message } = await api('/api/messages', { method: 'POST', body: { to: peerId, body } });
-      input.value = '';
-      if (!seen.has(message.id)) put(message);
-      toBottom();
+      if (editing !== null) {
+        const { message } = await api('/api/messages/edit', { method: 'POST', body: { id: editing, body } });
+        stopEdit();
+        put(message);
+      } else {
+        const { message } = await api('/api/messages', { method: 'POST', body: { ...to, body } });
+        input.value = '';
+        toggle();
+        if (!seen.has(message.id)) put(message);
+        toBottom();
+      }
     } catch (err) { toast(err.message); }
     sendButton.disabled = false;
     input.focus();
-  } }, pick, file, input, sendButton);
+  } }, pick, file, input, micButton, sendButton);
 
-  app.replaceChildren(el('div', { className: 'chathead glass' }, back(), avatar(user, true),
-    el('div', {}, el('b', {}, user.name), el('div', { className: 'muted' }, `@${user.username}`))), scroller, form);
+  // ---- ხმოვანის ჩაწერა ----
+  let rec = null;
+  let asking = false;
+  const recTime = el('span', { className: 'rectime' });
+  const recSend = el('button', { type: 'button', className: 'round accent', 'aria-label': 'ხმოვანის გაგზავნა', onclick: () => finish(true) }, icon('send'));
+  const recCancel = el('button', { type: 'button', className: 'round', 'aria-label': 'ჩაწერის გაუქმება', onclick: () => finish(false) }, icon('close'));
+  const recBar = el('div', { className: 'composer glass', hidden: true }, recCancel, recTime, recSend);
+  async function record() {
+    if (rec || asking) return;
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('ხმოვანის ჩაწერა აქ არ მუშაობს');
+    asking = true;
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { asking = false; return toast('მიკროფონზე წვდომა არ არის. აპში: განაახლე აპი და მიეცი ნებართვა.'); }
+    asking = false;
+    if (id !== renderId) return stream.getTracks().forEach((t) => t.stop());
+    stopPlayer();
+    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t));
+    const recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 });
+    const chunks = [];
+    const started = Date.now();
+    const r = rec = { recorder, chunks, stream, dur: 0 };
+    r.done = new Promise((resolve) => (recorder.onstop = resolve));
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const halt = () => {
+      if (recorder.state === 'inactive') return;
+      r.dur = (Date.now() - started) / 1000;
+      recorder.stop();
+      stream.getTracks().forEach((t) => t.stop());
+      clearInterval(r.timer);
+    };
+    r.halt = halt;
+    r.timer = setInterval(() => {
+      const sec = (Date.now() - started) / 1000;
+      recTime.textContent = `● იწერება ${duration(sec)}`;
+      if (sec >= 120) { halt(); recTime.textContent = 'მაქსიმუმი 2:00. გააგზავნე ან გააუქმე.'; }
+    }, 250);
+    recTime.textContent = '● იწერება 0:00';
+    recorder.start();
+    form.hidden = true;
+    recBar.hidden = false;
+  }
+  async function finish(send) {
+    const r = rec;
+    if (!r) return;
+    r.halt();
+    if (send) {
+      recSend.disabled = recCancel.disabled = true;
+      await r.done;
+      try {
+        const blob = new Blob(r.chunks, { type: r.recorder.mimeType });
+        const { message } = await api(`/api/voice?${toQuery}&dur=${Math.round(r.dur)}`, { method: 'POST', raw: blob });
+        if (!seen.has(message.id)) put(message);
+        toBottom();
+      } catch (e) {
+        recSend.disabled = recCancel.disabled = false;
+        return toast(e.message); // ჩანაწერი რჩება, თავიდან გაგზავნა შეიძლება
+      }
+      recSend.disabled = recCancel.disabled = false;
+    }
+    rec = null;
+    recBar.hidden = true;
+    form.hidden = false;
+  }
 
+  const title = el('b', {});
+  const sub = el('div', { className: 'muted' });
+  function head(data) {
+    if (isGroup) {
+      title.textContent = data.group.name;
+      sub.textContent = `${data.members.length} წევრი · ინფორმაცია`;
+    } else {
+      title.textContent = data.user.name;
+      sub.textContent = `@${data.user.username}`;
+    }
+  }
+  head(info);
+  const face = isGroup ? { id: peerId, name: info.group.name } : info.user;
+  app.replaceChildren(el('div', { className: 'chathead glass' }, back(), avatar(face, true),
+    el(isGroup ? 'a' : 'div', isGroup ? { href: `#/groupinfo/${peerId}` } : {}, title, sub)), scroller, editBar, form, recBar);
+
+  const here = (m) => (isGroup ? m.group_id === peerId : !m.group_id && [m.sender, m.recipient].includes(peerId));
   view = {
     onMessage: (m) => {
-      if (![m.sender, m.recipient].includes(peerId)) return;
+      if (!here(m)) return;
       const follow = m.sender === me.id || atBottom();
       put(m);
       if (follow) toBottom();
-      if (m.sender === peerId) markRead();
+      if (m.sender !== me.id) markRead();
     },
-    onRead: ({ by }) => {
-      if (by !== peerId) return;
+    onUpdate: (m) => { if (here(m) && seen.has(m.id)) put(m); },
+    onRead: ({ by, group }) => {
+      if (isGroup || group || by !== peerId) return;
       for (const { msg } of [...seen.values()]) if (msg.sender === me.id && !msg.read_at) put({ ...msg, read_at: Date.now() });
     },
+    onGroup: async (g) => {
+      if (!isGroup || g.id !== peerId) return;
+      try { head(await api(`/api/group?id=${peerId}`)); }
+      catch (e) { toast(e.message); location.hash = '#/'; }
+    },
     refresh: () => load(),
+    leave: () => { finish(false); stopPlayer(); },
   };
   await load();
 }
@@ -243,9 +519,26 @@ async function chatScreen(id, peerId) {
 // ---- პროფილი ----
 function profileScreen() {
   const inApp = navigator.userAgent.includes('NuboApp');
+  const face = el('div', {}, avatar(me));
+  const setAvatar = async (options) => {
+    try {
+      me = (await api(options.url, { method: 'POST', raw: options.raw })).user;
+      profileScreen();
+    } catch (e) { toast(e.message); }
+  };
+  const file = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+    const f = file.files[0];
+    file.value = '';
+    if (!f) return;
+    try { await setAvatar({ url: '/api/avatar', raw: await shrink(f, 512) }); }
+    catch (e) { toast(e.message); }
+  } });
   app.replaceChildren(el('div', { className: 'top' }, el('h1', {}, 'პროფილი')), el('div', { className: 'scroll' }, el('div', { className: 'profile' },
-    avatar(me), el('h2', {}, me.name), el('p', { className: 'muted' }, `@${me.username}`),
+    face, el('h2', {}, me.name), el('p', { className: 'muted' }, `@${me.username}`),
     el('p', { className: 'muted' }, 'მეგობარი ამ სახელით გიპოვის'),
+    file,
+    el('button', { type: 'button', className: 'primary ghost', onclick: () => file.click() }, me.avatar ? 'ფოტოს შეცვლა' : 'პროფილის ფოტოს დამატება'),
+    me.avatar ? el('button', { type: 'button', className: 'primary ghost', onclick: () => setAvatar({ url: '/api/avatar/remove' }) }, 'ფოტოს წაშლა') : null,
     inApp ? null : el('a', { className: 'primary', href: APK }, 'Android აპის ჩამოტვირთვა'),
     el('button', { type: 'button', className: 'primary ghost', onclick: async () => {
       try { await api('/api/logout', { method: 'POST' }); signedOut(); } catch (e) { toast(e.message); }
@@ -255,17 +548,21 @@ function profileScreen() {
 // ---- მარშრუტი და სესია ----
 async function render() {
   const id = ++renderId;
+  view.leave?.();
   view = {};
+  document.querySelector('.shade')?.remove();
   if (!me) return authScreen();
-  const chat = /^#\/chat\/(\d+)$/.exec(location.hash);
+  const route = /^#\/(chat|group|groupinfo)\/(\d+)$/.exec(location.hash);
   try {
-    if (chat) await chatScreen(id, Number(chat[1]));
+    if (route?.[1] === 'groupinfo') await groupInfoScreen(id, Number(route[2]));
+    else if (route) await chatScreen(id, Number(route[2]), route[1] === 'group');
     else if (location.hash === '#/new') searchScreen(id);
+    else if (location.hash === '#/newgroup') newGroupScreen(id);
     else if (location.hash === '#/profile') profileScreen();
     else await chatsScreen(id);
   } catch (e) {
     toast(e.message);
-    if (chat && id === renderId) location.hash = '#/';
+    if (route && id === renderId) location.hash = '#/';
   }
 }
 function connect() {
@@ -273,8 +570,9 @@ function connect() {
   events = new EventSource('/api/events');
   let opened = false;
   events.onopen = () => { if (opened) view.refresh?.()?.catch(() => {}); opened = true; };
-  events.addEventListener('message', (e) => view.onMessage?.(JSON.parse(e.data))?.catch(() => {}));
-  events.addEventListener('read', (e) => view.onRead?.(JSON.parse(e.data))?.catch(() => {}));
+  for (const [name, handler] of [['message', 'onMessage'], ['update', 'onUpdate'], ['read', 'onRead'], ['group', 'onGroup']]) {
+    events.addEventListener(name, (e) => view[handler]?.(JSON.parse(e.data))?.catch(() => {}));
+  }
 }
 // შეტყობინებები მუშაობს მხოლოდ Android აპში: აპი გვაძლევს ტოკენს, ჩვენ სერვერს ვუგზავნით.
 function enablePush() {

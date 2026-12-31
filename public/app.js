@@ -1104,7 +1104,8 @@ function connect() {
   streamId = null;
   events = new EventSource('/api/events');
   let opened = false;
-  events.onopen = () => { if (opened) view.refresh?.()?.catch(() => {}); opened = true; };
+  events.onopen = () => { if (opened) { view.refresh?.()?.catch(() => {}); Motion.load(); } opened = true; };
+  events.addEventListener('design', (e) => Motion.apply(JSON.parse(e.data)));
   for (const [name, handler] of [['message', 'onMessage'], ['update', 'onUpdate'], ['read', 'onRead'], ['group', 'onGroup'], ['location', 'onLocation'], ['typing', 'onTyping'], ['presence', 'onPresence']]) {
     events.addEventListener(name, (e) => view[handler]?.(JSON.parse(e.data))?.catch(() => {}));
   }

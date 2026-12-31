@@ -4,7 +4,27 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 
-module.exports = ({ db, q, Fail, limit, streams, send, readJson, scrypt, data, getMessage, wipeMessage, erase, onBan }) => {
+// საიტის დიზაინი: ერთია ყველასთვის, ადმინი ცვლის.
+const DESIGN = { snow: false, snowLevel: 2, orbs: true, clouds: true, bubbles: true, plane: true, transitions: true, chat: true, details: true };
+
+module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data, getMessage, wipeMessage, erase, onBan }) => {
+  db.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  function design() {
+    let saved = {};
+    try { saved = JSON.parse(q("SELECT value FROM settings WHERE key = 'design'").get()?.value || '{}'); } catch { /* ნაგულისხმევი */ }
+    return { ...DESIGN, ...saved };
+  }
+  function changeDesign(patch) {
+    const next = design();
+    for (const [key, value] of Object.entries(patch)) {
+      const valid = key === 'snowLevel' ? [1, 2, 3].includes(value) : Object.hasOwn(DESIGN, key) && typeof value === 'boolean';
+      if (!valid) throw new Fail(400, 'არასწორი მოთხოვნა');
+      next[key] = value;
+    }
+    q("INSERT INTO settings(key, value) VALUES('design', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(next));
+    for (const id of streams.keys()) push(id, 'design', next); // ღია აპებში მაშინვე შეიცვლება
+    return next;
+  }
   const DAY = 86400000;
   const online = (id) => [...(streams.get(id) || [])].some((s) => s.visible);
   const count = (sql, ...args) => q(sql).get(...args).n;
@@ -59,6 +79,7 @@ module.exports = ({ db, q, Fail, limit, streams, send, readJson, scrypt, data, g
     const b = await readJson(req);
     limit(`admin:${me.id}`, 120, 60000);
 
+    if (route === 'POST /api/admin/design') return send(res, 200, changeDesign(b));
     if (route === 'POST /api/admin/report') { // done: დახურვა; remove: წერილის წაშლა და დახურვა
       const r = q('SELECT id, message_id, target FROM reports WHERE id = ? AND done IS NULL').get(Number(b.id) || 0);
       if (!r) throw new Fail(404, 'საჩივარი ვერ მოიძებნა');
@@ -92,5 +113,5 @@ module.exports = ({ db, q, Fail, limit, streams, send, readJson, scrypt, data, g
     return false;
   }
 
-  return { handle };
+  return { handle, design };
 };

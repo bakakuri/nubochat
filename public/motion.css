@@ -128,11 +128,28 @@ html.dark .drift{opacity:.07}
 html.dark .mote{background:radial-gradient(circle at 32% 30%,#E8E4FF,rgba(124,92,255,.5) 60%,transparent)}
 html.dark .flyer{filter:brightness(.85)}
 
+/* თოვლი */
+.snow{position:fixed;inset:0;z-index:3;overflow:hidden;pointer-events:none}
+.flake{position:absolute;top:-24px;left:var(--x);width:var(--size);height:var(--size);border-radius:50%;opacity:var(--alpha);
+  background:radial-gradient(circle,#fff 35%,#98ACEC 68%,rgba(152,172,236,0) 72%);
+  animation:snow-fall var(--fall) linear var(--delay) infinite,snow-sway var(--turn) ease-in-out infinite alternate}
+.flake.star{width:auto;height:auto;background:none;font-style:normal;font-size:var(--size);line-height:1;color:#7A93DE;text-shadow:0 0 3px #fff}
+@keyframes snow-fall{to{translate:0 calc(100vh + 48px)}}
+@keyframes snow-sway{from{transform:translateX(0) rotate(0deg)}to{transform:translateX(var(--sway)) rotate(70deg)}}
+html.dark .flake{background:radial-gradient(circle,#fff 45%,rgba(255,255,255,0) 72%)}
+html.dark .flake.star{background:none;color:#E6EBFF;text-shadow:0 0 4px rgba(160,180,255,.6)}
+
+/* ადმინის გადამრთველები */
+html.no-orbs .orb,html.no-clouds .drift,html.no-bubbles .mote,html.no-plane .flyer,html.no-details .dot::after{display:none}
+html.no-clouds .clouds img{animation:none}
+html.no-details :is(.friend.unread .ring,.chat .badge,.navbadge,.profile .ring,.empty img,.aicard,.tool.accent>svg,.hero,.art){animation:none}
+html.no-details nav .on .pic>img{animation:navpop .45s cubic-bezier(.3,1.7,.5,1)}
+
 /* გამორთვა: პროფილიდან ან ტელეფონის „ანიმაციების გარეშე“ პარამეტრით */
 html.still *,html.still *::before,html.still *::after{animation:none!important;transition:none!important}
-html.still :is(.sky-layer,.burst,.sentplane){display:none}
-html.away .sky-layer *{animation-play-state:paused}
+html.still :is(.sky-layer,.burst,.sentplane,.snow){display:none}
+html.away :is(.sky-layer,.snow) *{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .sky-layer,.burst,.sentplane{display:none}
+  .sky-layer,.burst,.sentplane,.snow{display:none}
 }

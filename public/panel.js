@@ -4,9 +4,9 @@ let adminTab = 'stats';
 
 async function adminScreen(id) {
   const body = el('div', { className: 'adminbody' });
-  const TABS = [['stats', 'მიმოხილვა'], ['reports', 'საჩივრები'], ['users', 'მომხმარებლები']];
+  const TABS = [['stats', 'მიმოხილვა'], ['reports', 'საჩივრები'], ['users', 'მომხმარებლები'], ['design', 'დიზაინი']];
   const tabs = TABS.map(([key, label]) => el('button', { type: 'button', onclick: () => { adminTab = key; show().catch((e) => toast(e.message)); } }, t(label)));
-  app.replaceChildren(subhead('#/profile', t('ადმინ პანელი')), el('div', { className: 'segments', role: 'group' }, ...tabs), el('div', { className: 'scroll' }, body));
+  app.replaceChildren(subhead('#/profile', t('ადმინ პანელი')), el('div', { className: 'segments admintabs', role: 'group' }, ...tabs), el('div', { className: 'scroll' }, body));
   const paintTabs = () => tabs.forEach((tab, i) => { const on = TABS[i][0] === adminTab; tab.className = on ? 'on' : ''; tab.setAttribute('aria-pressed', String(on)); });
 
   const act = async (url, options) => { await api(url, { method: 'POST', body: options }); await show(); };
@@ -85,6 +85,28 @@ async function adminScreen(id) {
       : [el('p', { className: 'nothing' }, t('ვერაფერი მოიძებნა'))]));
   }
 
+  // ---- დიზაინი და ანიმაციები: ცვლილება ყველა მომხმარებელს ეხება ----
+  async function design() {
+    const state = await api('/api/design');
+    const save = async (patch) => Motion.apply(await api('/api/admin/design', { method: 'POST', body: patch }));
+    const toggle = (key, label) => el('div', { className: 'setting' }, el('span', { className: 'name' }, t(label)),
+      toggleSwitch(state[key], t(label), async (on) => { await save({ [key]: on }); state[key] = on; }));
+    const levels = [[1, 'ცოტა'], [2, 'საშუალო'], [3, 'ბევრი']].map(([level, label]) => el('button', { type: 'button', onclick: () => {
+      save({ snowLevel: level }).then(() => { state.snowLevel = level; paint(); }).catch((e) => toast(e.message));
+    } }, t(label)));
+    const paint = () => levels.forEach((b, i) => { const on = state.snowLevel === i + 1; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', String(on)); });
+    paint();
+    const group = (title, ...rows) => [el('p', { className: 'section' }, t(title)), el('div', { className: 'settings' }, ...rows)];
+    return [
+      el('p', { className: 'hint' }, t('ცვლილება ყველა მომხმარებელს მაშინვე ეხება.')),
+      ...group('ზამთარი', toggle('snow', 'თოვლის ცვენა'), el('div', { className: 'segments levels', role: 'group', 'aria-label': t('თოვლის რაოდენობა') }, ...levels)),
+      ...group('ფონი', toggle('clouds', 'ცურავი ღრუბლები'), toggle('orbs', 'ფერადი ნათებები'), toggle('bubbles', 'ამომავალი ბუშტები'), toggle('plane', 'ქაღალდის თვითმფრინავი')),
+      ...group('ეფექტები', toggle('transitions', 'გვერდის გადასვლა'), toggle('chat', 'ჩათის ეფექტები'), toggle('details', 'წვრილმანი მოძრაობები')),
+      Motion.on && !matchMedia('(prefers-reduced-motion: reduce)').matches ? null
+        : el('p', { className: 'warn' }, t('ამ ტელეფონზე ანიმაციები გამორთულია, ამიტომ შენ ვერ ნახავ.')),
+    ];
+  }
+
   async function show() {
     paintTabs();
     const tab = adminTab;
@@ -92,8 +114,8 @@ async function adminScreen(id) {
       body.replaceChildren(searchbox(search), results);
       return loadUsers();
     }
-    const nodes = await (tab === 'stats' ? stats() : reports());
-    if (id === renderId && tab === adminTab) body.replaceChildren(...nodes);
+    const nodes = await (tab === 'stats' ? stats() : tab === 'design' ? design() : reports());
+    if (id === renderId && tab === adminTab) body.replaceChildren(...nodes.filter(Boolean));
   }
   view = { refresh: show };
   await show();

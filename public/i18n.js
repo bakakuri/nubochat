@@ -7,6 +7,25 @@ const LANGS = {
   de: { locale: 'de-DE', name: 'Deutsch' },
 };
 const DICT = {
+  // დიზაინის მართვა
+  'დიზაინი': ['Design', 'Дизайн', 'Design'],
+  'ცვლილება ყველა მომხმარებელს მაშინვე ეხება.': ['Changes apply to all users right away.', 'Изменения сразу действуют для всех.', 'Änderungen gelten sofort für alle.'],
+  'ზამთარი': ['Winter', 'Зима', 'Winter'],
+  'თოვლის ცვენა': ['Falling snow', 'Снегопад', 'Schneefall'],
+  'თოვლის რაოდენობა': ['Amount of snow', 'Количество снега', 'Schneemenge'],
+  'ცოტა': ['Light', 'Мало', 'Wenig'],
+  'საშუალო': ['Medium', 'Средне', 'Mittel'],
+  'ბევრი': ['Heavy', 'Много', 'Viel'],
+  'ფონი': ['Background', 'Фон', 'Hintergrund'],
+  'ეფექტები': ['Effects', 'Эффекты', 'Effekte'],
+  'ცურავი ღრუბლები': ['Drifting clouds', 'Плывущие облака', 'Ziehende Wolken'],
+  'ფერადი ნათებები': ['Colour glows', 'Цветные блики', 'Farbige Lichter'],
+  'ამომავალი ბუშტები': ['Rising bubbles', 'Пузырьки', 'Aufsteigende Blasen'],
+  'ქაღალდის თვითმფრინავი': ['Paper plane', 'Бумажный самолётик', 'Papierflieger'],
+  'გვერდის გადასვლა': ['Screen transitions', 'Переходы экранов', 'Seitenübergänge'],
+  'ჩათის ეფექტები': ['Chat effects', 'Эффекты чата', 'Chat-Effekte'],
+  'წვრილმანი მოძრაობები': ['Small motions', 'Мелкие движения', 'Kleine Bewegungen'],
+  'ამ ტელეფონზე ანიმაციები გამორთულია, ამიტომ შენ ვერ ნახავ.': ['Animations are off on this phone, so you will not see them.', 'На этом телефоне анимации выключены, поэтому вы их не увидите.', 'Auf diesem Handy sind Animationen aus, du siehst sie also nicht.'],
   // ადმინ პანელი
   'ადმინ პანელი': ['Admin panel', 'Админ-панель', 'Admin-Bereich'],
   'მიმოხილვა': ['Overview', 'Обзор', 'Übersicht'],

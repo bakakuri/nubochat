@@ -388,6 +388,8 @@ async function api(req, res, url) {
     return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar, hasCode: 1, admin: u.admin ? 1 : 0 }, { code });
   }
 
+  if (route === 'GET /api/design') return send(res, 200, panel.design()); // შესვლის გარეშეც ჩანს
+
   const me = currentUser(req);
   if (!me) throw new Fail(401, 'საჭიროა შესვლა');
 
@@ -707,7 +709,7 @@ const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson,
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
   onDelete: (userId) => { calls.cut(userId); places.forget(userId); } });
 
-const panel = panelModule({ db, q, Fail, limit, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
+const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
   erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });
 
 const sos = sosModule({ db, q, Fail, limit, send, readJson, peer, safety, places, saveMessage });

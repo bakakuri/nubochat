@@ -9,6 +9,7 @@ const { DatabaseSync } = require('node:sqlite');
 const fcm = require('./push');
 const callsModule = require('./calls');
 const locationModule = require('./location');
+const aiModule = require('./ai');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
@@ -598,6 +599,7 @@ async function api(req, res, url) {
   }
   if (await calls.handle(route, req, res, url, me) !== false) return;
   if (await places.handle(route, req, res, url, me) !== false) return;
+  if (await assistant.handle(route, req, res, url, me) !== false) return;
   throw new Fail(404, 'ვერ მოიძებნა');
 }
 
@@ -605,6 +607,9 @@ const calls = callsModule({ db, q, Fail, limit, push, streams, send, readJson, p
   secretsDir: process.env.SECRETS_DIR || path.join(__dirname, '..', 'secrets'), turnHost: process.env.TURN_HOST });
 
 const places = locationModule({ db, q, Fail, limit, push, send, readJson, peer });
+
+const assistant = aiModule({ Fail, limit, send, readJson, url: process.env.AI_URL,
+  secretsDir: process.env.SECRETS_DIR || path.join(__dirname, '..', 'secrets') });
 
 // ---- სტატიკური ფაილები: მხოლოდ public საქაღალდის სია ----
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };

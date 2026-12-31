@@ -15,6 +15,10 @@ Nubo — https://nubochat.online
 
 ბაზის სტრუქტურის განახლებამდე სერვერი ერთხელ ინახავს ასლს: `nubo-before-v2.db` (იმავე volume-ში).
 
+## Nubo AI
+
+უფასო გასაღები: https://console.groq.com/keys — მერე სერვერზე `./ai-key.sh`. გასაღების გარეშე AI არ ჩანს.
+
 ## განახლება (ტერმუქსიდან)
 
     ssh -t root@SERVER 'cd nubochat && git pull && ./deploy.sh'

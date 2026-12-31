@@ -47,6 +47,8 @@ const ICONS = {
   hangup: 'M3 15c0-3 4-5 9-5s9 2 9 5l-2 2-4-1.5V13a14 14 0 00-6 0v2.5L5 17z',
   flip: 'M4 9a8 8 0 0114-3l2 2M20 4v4h-4M20 15a8 8 0 01-14 3l-2-2M4 20v-4h4',
   target: 'M12 7a5 5 0 100 10 5 5 0 000-10zM12 2v3M12 19v3M2 12h3M19 12h3',
+  spark: 'M11 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
   play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', more: 'M12 5h.01M12 12h.01M12 19h.01',
 };
@@ -366,7 +368,7 @@ async function chatsScreen(id) {
     el('div', { className: 'chatshead' }, el('a', { href: '#/profile', 'aria-label': t('პროფილი') }, avatar(me)),
       el('div', { className: 'hello' }, el('span', {}, greeting()), el('h1', {}, t('ჩატები'))),
       toggle, el('a', { href: '#/new', className: 'tool accent', 'aria-label': t('ახალი ჩატი') }, icon('plus'))),
-    find, el('div', { className: 'scroll' }, friends, segments, list), nav('chats'));
+    find, el('div', { className: 'scroll' }, aiCard(), friends, segments, list), nav('chats'));
 
   function paint() {
     const none = !chats.length;
@@ -846,7 +848,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   if (!me) {
@@ -862,6 +864,7 @@ async function render() {
     else if (location.hash === '#/spaces') await spacesScreen(id);
     else if (location.hash === '#/calls') await callsScreen(id);
     else if (location.hash === '#/map') await mapScreen(id);
+    else if (location.hash === '#/ai') aiScreen();
     else if (location.hash === '#/profile') profileScreen();
     else await chatsScreen(id);
   } catch (e) {

@@ -378,3 +378,23 @@ nav .on .pic .av{box-shadow:0 0 0 2px #fff,0 0 0 4px #6D4AFF;animation:navpop .4
 .hint{font-size:12px;color:#55566E;text-align:center;padding-bottom:10px}
 .sheet .gradient:disabled{opacity:.45}
 .empty .primary.pill{height:auto;min-height:50px;padding-top:12px;padding-bottom:12px;line-height:1.3}
+/* Nubo AI */
+.aiface{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;color:#fff;background:linear-gradient(135deg,#FF5CA8,#7C5CFF 55%,#22D3EE)}
+.aicard{display:flex;align-items:center;gap:12px;margin:14px 14px 0;padding:10px 14px 10px 10px;border-radius:24px;color:#15142B;text-decoration:none;background:linear-gradient(90deg,rgba(255,92,168,.16),rgba(124,92,255,.18),rgba(34,211,238,.18)),#fff;border:1px solid #fff;box-shadow:0 8px 22px rgba(80,70,180,.14)}
+.aicard[hidden]{display:none}
+.aicard>span:nth-child(2){flex:1;min-width:0}
+.aicard b{display:block;font-size:16px}
+.aicard small{display:block;font-size:13px;color:#45436A}
+.aihello{margin:auto;padding:20px 12px}
+.aihello .aiface{width:72px;height:72px;border-radius:26px;margin:0 auto 14px}
+.aihello .aiface svg{width:36px;height:36px}
+.aihello h2{font-size:19px;color:#15142B;margin-bottom:8px}
+.aihello p{font-size:13px;margin-bottom:16px}
+.aihello button{display:block;width:100%;min-height:46px;margin-top:8px;padding:10px 16px;border-radius:23px;background:#fff;color:#4B35D6;font-weight:600;font-size:14px;box-shadow:0 6px 16px rgba(80,70,180,.12)}
+.typing{display:flex;gap:5px;padding:14px 16px}
+.typing i{width:8px;height:8px;border-radius:4px;background:#7C5CFF;animation:blink 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,70%,100%{opacity:.25}35%{opacity:1}}
+.aierror{align-self:center;text-align:center;font-size:13px;font-weight:600;color:#B11E34}
+.aierror button{display:block;margin:6px auto 0;min-height:40px;padding:0 18px;border-radius:20px;background:#fff;color:#4B35D6;font-weight:700}
+@media (prefers-reduced-motion:reduce){.typing i{animation:none;opacity:.6}}

@@ -16,6 +16,18 @@ if [ ! -f .env ]; then
 fi
 PORT=$(sed -n 's/^APP_PORT=//p' .env)
 
+# Firebase-ის ფაილები: საქაღალდეში ჩაგდებული გადადის secrets-ში (GitHub-ზე არ იტვირთება).
+mkdir -p secrets
+for f in ./google-services*.json; do
+  if [ -f "$f" ]; then mv -f "$f" secrets/google-services.json; fi
+done
+for f in ./*firebase-adminsdk*.json; do
+  if [ -f "$f" ]; then mv -f "$f" secrets/firebase-service.json; fi
+done
+chmod 700 secrets
+find secrets -type f -exec chmod 600 {} +
+chown -R 1000:1000 secrets 2>/dev/null || true
+
 docker compose up -d --build
 
 # დომენის მიბმა Caddy-ზე. სხვა საიტების ჩანაწერები არ იცვლება.
@@ -47,6 +59,11 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 if [ -n "$ok" ]; then
   echo "Nubo მუშაობს."
+  if curl -fsS -m 3 "http://127.0.0.1:$PORT/api/health" | grep -q '"push":true'; then
+    echo "შეტყობინებები: ჩართულია."
+  else
+    echo "შეტყობინებები: გამორთულია (Firebase-ის ორი ფაილი არ არის ან ერთმანეთს არ ემთხვევა)."
+  fi
 else
   echo "სერვერი არ პასუხობს. ნახე: docker compose logs web" >&2
   exit 1

@@ -12,3 +12,15 @@ Nubo — https://nubochat.online
     ssh -t root@SERVER 'cd nubochat && git pull && ./deploy.sh'
 
 ბაზა და ფოტოები Docker-ის volume-შია (`nubochat_data`), განახლებისას არ იშლება.
+
+## შეტყობინებები (Firebase)
+
+ერთხელ გასაკეთებელი:
+
+1. https://console.firebase.google.com — შექმენი პროექტი.
+2. Add app → Android, package name: `online.nubochat.app` → ჩამოტვირთე `google-services.json`.
+3. Project settings → Service accounts → Generate new private key (ჩამოიტვირთება `...firebase-adminsdk....json`).
+4. ორივე ფაილი აიტვირთოს სერვერზე, `nubochat` საქაღალდეში, და გაეშვას `./deploy.sh`.
+
+`firebase-adminsdk` ფაილი საიდუმლოა: GitHub-ზე ან ჩატში არ უნდა გაიგზავნოს.
+შეტყობინებაში ჩანს მხოლოდ გამგზავნის სახელი, ტექსტი Google-ის გავლით არ იგზავნება.

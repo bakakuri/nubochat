@@ -276,7 +276,13 @@ function connect() {
   events.addEventListener('message', (e) => view.onMessage?.(JSON.parse(e.data))?.catch(() => {}));
   events.addEventListener('read', (e) => view.onRead?.(JSON.parse(e.data))?.catch(() => {}));
 }
-function signedIn(user) { me = user; connect(); location.hash = '#/'; render(); }
+// შეტყობინებები მუშაობს მხოლოდ Android აპში: აპი გვაძლევს ტოკენს, ჩვენ სერვერს ვუგზავნით.
+function enablePush() {
+  if (!window.NuboNative) return;
+  api('/api/push-config').then(({ config }) => config && window.NuboNative.enablePush(JSON.stringify(config))).catch(() => {});
+}
+window.nuboPushToken = (token) => { if (me) api('/api/push-token', { method: 'POST', body: { token } }).catch(() => {}); };
+function signedIn(user) { me = user; connect(); enablePush(); location.hash = '#/'; render(); }
 function signedOut() { me = null; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
 
 addEventListener('hashchange', render);
@@ -286,7 +292,7 @@ document.addEventListener('visibilitychange', () => {
   view.refresh?.()?.catch(() => {});
 });
 (async () => {
-  try { me = (await api('/api/me')).user; connect(); }
+  try { me = (await api('/api/me')).user; connect(); enablePush(); }
   catch (e) { if (e.message !== 'საჭიროა შესვლა') toast(e.message); }
   render();
 })();

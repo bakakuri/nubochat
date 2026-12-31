@@ -1,10 +1,14 @@
 package online.nubochat.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.CookieManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -14,10 +18,15 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import com.google.firebase.messaging.FirebaseMessaging;
+
+import org.json.JSONObject;
+
 public class MainActivity extends Activity {
     private static final String HOST = "nubochat.online";
     private static final String HOME = "https://" + HOST + "/";
     private static final int PICK_FILE = 1;
+    private static final int ASK_NOTIFICATIONS = 2;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -73,7 +82,40 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
+        web.addJavascriptInterface(new Bridge(), "NuboNative");
+
+        String chat = chatFrom(getIntent());
+        if (chat != null) web.loadUrl(HOME + "#/chat/" + chat);
+        else if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
+    }
+
+    // საიტიდან გამოძახება: ჩართე შეტყობინებები და დააბრუნე ტოკენი.
+    public class Bridge {
+        @JavascriptInterface
+        public void enablePush(String config) {
+            runOnUiThread(() -> {
+                if (!Push.configure(MainActivity.this, config)) return;
+                if (Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
+                }
+                FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token -> web.evaluateJavascript(
+                        "window.nuboPushToken && window.nuboPushToken(" + JSONObject.quote(token) + ")", null));
+            });
+        }
+    }
+
+    // შეტყობინებაზე დაჭერისას რომელი ჩატი გაიხსნას.
+    private static String chatFrom(Intent intent) {
+        String chat = intent == null ? null : intent.getStringExtra("chat");
+        return chat != null && chat.matches("[0-9]{1,12}") ? chat : null;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String chat = chatFrom(intent);
+        if (chat != null) web.evaluateJavascript("location.hash = '#/chat/" + chat + "'", null);
     }
 
     @Override

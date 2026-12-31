@@ -3,3 +3,6 @@
 .env
 android
 data
+secrets
+google-services*.json
+*firebase-adminsdk*.json

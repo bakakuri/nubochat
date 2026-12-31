@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
+const fcm = require('./push');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
@@ -29,6 +30,9 @@ CREATE TABLE IF NOT EXISTS messages(
 CREATE INDEX IF NOT EXISTS msg_pair ON messages(sender, recipient, id);
 CREATE INDEX IF NOT EXISTS msg_to ON messages(recipient, sender, id);
 CREATE INDEX IF NOT EXISTS msg_photo ON messages(photo);
+CREATE TABLE IF NOT EXISTS push_tokens(
+  token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS push_user ON push_tokens(user_id);
 `);
 const q = (sql) => db.prepare(sql);
 const scrypt = promisify(crypto.scrypt);
@@ -48,6 +52,7 @@ setInterval(() => {
   const now = Date.now();
   for (const [k, h] of hits) if (h.reset < now) hits.delete(k);
   q('DELETE FROM sessions WHERE expires < ?').run(now);
+  q('DELETE FROM push_tokens WHERE session NOT IN (SELECT token FROM sessions)').run();
 }, 600000).unref();
 
 // ---- პირდაპირი განახლებები (Server-Sent Events) ----
@@ -107,13 +112,22 @@ function saveMessage(me, to, body, photo) {
   const msg = q('SELECT id, sender, recipient, body, photo, created, read_at FROM messages WHERE id = ?').get(r.lastInsertRowid);
   push(to.id, 'message', msg);
   push(me.id, 'message', msg);
+  notify(to.id, me, msg).catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message));
   return msg;
+}
+
+// ტელეფონის შეტყობინება. ტექსტი განზრახ არ იგზავნება Google-ის გავლით.
+async function notify(userId, from, msg) {
+  const tokens = q(`SELECT p.token FROM push_tokens p JOIN sessions s ON s.token = p.session
+                    WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now()).map((r) => r.token);
+  const dead = await fcm.send(tokens, { title: from.name, body: msg.photo ? 'ახალი ფოტო' : 'ახალი შეტყობინება', chat: String(from.id) });
+  for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
 }
 
 // ---- API ----
 async function api(req, res, url) {
   const route = `${req.method} ${url.pathname}`;
-  if (route === 'GET /api/health') return send(res, 200, { ok: true });
+  if (route === 'GET /api/health') return send(res, 200, { ok: true, push: !!fcm.clientConfig() });
   // სხვა საიტიდან მოთხოვნის გაგზავნა ამ სათაურის გარეშე ვერ მოხერხდება (CSRF).
   if (req.method !== 'GET' && req.headers['x-nubo'] !== '1') throw new Fail(403, 'აკრძალულია');
   const ip = clientIp(req);
@@ -156,10 +170,21 @@ async function api(req, res, url) {
   if (route === 'POST /api/logout') {
     const t = sha(cookieToken(req));
     q('DELETE FROM sessions WHERE token = ?').run(t);
+    q('DELETE FROM push_tokens WHERE session = ?').run(t);
     for (const s of streams.get(me.id) || []) if (s.token === t) s.res.end();
     return send(res, 200, {}, { 'Set-Cookie': cookie(req, '', 0) });
   }
   if (route === 'GET /api/me') return send(res, 200, { user: me });
+  if (route === 'GET /api/push-config') return send(res, 200, { config: fcm.clientConfig() });
+  if (route === 'POST /api/push-token') {
+    const token = String((await readJson(req)).token || '');
+    if (!/^[A-Za-z0-9_:-]{20,4096}$/.test(token)) throw new Fail(400, 'არასწორი მოთხოვნა');
+    limit(`push:${me.id}`, 30, 600000);
+    q('INSERT OR REPLACE INTO push_tokens(token, user_id, session, created) VALUES(?,?,?,?)').run(token, me.id, sha(cookieToken(req)), Date.now());
+    q(`DELETE FROM push_tokens WHERE user_id = ?1 AND token NOT IN
+       (SELECT token FROM push_tokens WHERE user_id = ?1 ORDER BY created DESC, rowid DESC LIMIT 10)`).run(me.id);
+    return send(res, 200, {});
+  }
 
   if (route === 'GET /api/users') {
     const term = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '');

@@ -7,5 +7,8 @@ services:
       - "127.0.0.1:${APP_PORT:-3001}:3000"
     volumes:
       - data:/data
+      - ./secrets:/secrets:ro
+    environment:
+      SECRETS_DIR: /secrets
 volumes:
   data:

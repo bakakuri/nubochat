@@ -50,7 +50,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, d
       groups: count('SELECT COUNT(*) AS n FROM rooms WHERE space IS NULL'),
       spaces: count('SELECT COUNT(*) AS n FROM rooms WHERE space IS NOT NULL'),
       banned: count('SELECT COUNT(*) AS n FROM users WHERE banned IS NOT NULL AND deleted IS NULL'),
-      reports: count('SELECT COUNT(*) AS n FROM reports WHERE done IS NULL'),
+      reports: count('SELECT COUNT(*) AS n FROM reports WHERE done IS NULL') + count('SELECT COUNT(*) AS n FROM space_reports WHERE done IS NULL'),
       files: count('SELECT COALESCE(SUM(file_size), 0) AS n FROM messages WHERE file IS NOT NULL'),
       free,
     };
@@ -65,7 +65,18 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, d
       const reports = q(`SELECT r.id, r.reason, r.body, r.created, r.target, a.username AS reporter, b.username, b.name, b.banned, b.admin,
         m.id IS NOT NULL AS hasMessage FROM reports r JOIN users a ON a.id = r.reporter JOIN users b ON b.id = r.target
         LEFT JOIN messages m ON m.id = r.message_id AND m.deleted IS NULL WHERE r.done IS NULL ORDER BY r.id DESC LIMIT 100`).all();
-      return send(res, 200, { reports });
+      const spaces = q(`SELECT r.id, r.reason, r.created, r.room_id AS room, x.name, x.space AS kind, x.cover, a.username AS reporter
+        FROM space_reports r JOIN rooms x ON x.id = r.room_id JOIN users a ON a.id = r.reporter WHERE r.done IS NULL ORDER BY r.id DESC LIMIT 100`).all();
+      return send(res, 200, { reports, spaces });
+    }
+    if (route === 'GET /api/admin/spaces') {
+      const term = String(url.searchParams.get('q') || '').trim().slice(0, 40).toLowerCase();
+      const spaces = q(`SELECT r.id, r.name, r.space AS kind, r.cover, u.username AS owner,
+        (SELECT COUNT(*) FROM members m WHERE m.room_id = r.id) AS members,
+        (SELECT COUNT(*) FROM space_reports s WHERE s.room_id = r.id AND s.done IS NULL) AS reports
+        FROM rooms r JOIN users u ON u.id = r.owner WHERE r.space IS NOT NULL ORDER BY reports DESC, r.id DESC`).all()
+        .filter((s) => !term || s.name.toLowerCase().includes(term)).slice(0, 100);
+      return send(res, 200, { spaces });
     }
     if (route === 'GET /api/admin/users') {
       const term = String(url.searchParams.get('q') || '').trim().replace(/^@/, '').slice(0, 40);
@@ -80,6 +91,11 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, d
     limit(`admin:${me.id}`, 120, 60000);
 
     if (route === 'POST /api/admin/design') return send(res, 200, changeDesign(b));
+    if (route === 'POST /api/admin/space-report') {
+      const r = q('UPDATE space_reports SET done = ? WHERE id = ? AND done IS NULL').run(Date.now(), Number(b.id) || 0);
+      if (!r.changes) throw new Fail(404, 'საჩივარი ვერ მოიძებნა');
+      return send(res, 200, {});
+    }
     if (route === 'POST /api/admin/report') { // done: დახურვა; remove: წერილის წაშლა და დახურვა
       const r = q('SELECT id, message_id, target FROM reports WHERE id = ? AND done IS NULL').get(Number(b.id) || 0);
       if (!r) throw new Fail(404, 'საჩივარი ვერ მოიძებნა');

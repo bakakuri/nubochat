@@ -494,19 +494,17 @@ async function groupInfoScreen(id, groupId) {
     try {
       await api('/api/group/remove', { method: 'POST', body: { group: groupId, user } });
       if (user === me.id) location.hash = '#/'; else await load();
-      if (user !== me.id && body.dataset.space) toast(t('გაგდებული ვეღარ შემოვა'));
     } catch (e) { toast(e.message); }
   }
   async function load() {
     const { group, members, muted: off } = await api(`/api/group?id=${groupId}`);
     if (id !== renderId) return;
+    if (group.space) return spaceScreen(id, { id: groupId });
     muted = !!off;
     paintMute();
     const owner = group.owner === me.id;
-    body.dataset.space = group.space || '';
-    heading.textContent = group.space ? t('სივრცე') : t('ჯგუფი');
-    leave.textContent = group.space ? t('სივრციდან გასვლა') : t('ჯგუფიდან გასვლა');
-    if (owner && !group.space && !search) {
+    heading.textContent = t('ჯგუფი');
+    if (owner && !search) {
       const results = el('div', { className: 'people' });
       const input = userSearch(id, results, (u) => person(u, { onclick: async () => {
         try {
@@ -526,7 +524,7 @@ async function groupInfoScreen(id, groupId) {
     }
     const others = members.filter((u) => u.id !== me.id).slice(0, 2);
     body.replaceChildren(
-      el('div', { className: 'grouphead' }, owner && group.space ? coverEditor(groupId, group.cover, face({ grp: true, space: group.space, cover: group.cover }), () => load()) : face({ id: groupId, name: group.name, grp: true, space: group.space, cover: group.cover, faces: others }), el('h2', {}, group.name), el('p', {}, t('წევრები ({n})', { n: members.length }))),
+      el('div', { className: 'grouphead' }, face({ id: groupId, name: group.name, grp: true, faces: others }), el('h2', {}, group.name), el('p', {}, t('წევრები ({n})', { n: members.length }))),
       search || el('span'),
       el('div', { className: 'people' }, ...members.map((u) => person(u, u.id === me.id ? { name: t('{name} (შენ)', { name: u.name }) } : {},
         u.id === group.owner ? el('span', { className: 'owner' }, t('შემქმნელი'))
@@ -558,7 +556,30 @@ async function chatScreen(id, peerId, isGroup) {
   const hi = el('div', { className: 'empty hi', hidden: true }, el('img', { src: '/bubble.webp', alt: '' }), el('p', {}, t('ჯერ წერილი არ არის. მიესალმე!')));
   const scroller = el('div', { className: 'scroll' }, box, hi);
   const people = new Map(); // ჯგუფის წევრები სურათებისთვის
-  let moderator = false; // სივრცის შემქმნელს სხვისი წერილის წაშლაც შეუძლია
+  // სივრცეში: ჩემი დონე (1 წევრი, 2 მოდერატორი, 3 შემქმნელი, 4 ადმინი) და სხვების.
+  let space = false;
+  let myRole = 0;
+  let staff = {};
+  let pinned = null;
+  const moderates = (m) => myRole >= 2 && myRole > (staff[m.sender] || 1);
+  const pinLabel = el('span', {});
+  const unpin = el('button', { type: 'button', className: 'unpin', 'aria-label': t('დაპინვის მოხსნა'), onclick: () => pin(0) }, icon('close'));
+  const pinBar = el('div', { className: 'pinbar', hidden: true },
+    el('button', { type: 'button', className: 'pinned', onclick: () => jump(pinned.id) }, icon('tack'), pinLabel), unpin);
+  async function pin(messageId) {
+    try {
+      await spacePost('pin', { id: peerId, message: messageId });
+      await refreshHead();
+    } catch (e) { toast(e.message); }
+  }
+  async function vote(messageId, choice) {
+    try {
+      const { poll } = await spacePost('vote', { message: messageId, choice });
+      const m = seen.get(messageId)?.msg;
+      if (m) put({ ...m, poll });
+    } catch (e) { toast(e.message); }
+  }
+  const pollFor = (m) => pollNode(m.poll, (choice) => vote(m.id, choice));
   const seen = new Map(); // id -> { msg, node }
   const older = el('button', { type: 'button', className: 'older', hidden: true, onclick: () => load(Math.min(...seen.keys())) }, t('ძველი შეტყობინებები'));
   box.append(older);
@@ -579,6 +600,7 @@ async function chatScreen(id, peerId, isGroup) {
       : m.photo ? el('a', { href: `/api/photos/${m.photo}`, target: '_blank' }, el('img', { src: `/api/photos/${m.photo}`, alt: t('ფოტო'), onload: () => { if (stick) toBottom(); } }))
       : m.voice ? voiceNode(m)
       : m.file ? fileNode(m, () => { if (stick) toBottom(); })
+      : m.poll ? el('div', { className: 'pollbox' }, el('b', {}, `📊 ${m.body}`), pollFor(m))
       : m.body;
     const media = !m.deleted && (m.photo || (m.file && isVideo(m.file)));
     const card = el('div', { className: `bubble${mine ? ' me' : ''}${media ? ' media' : ''}` },
@@ -644,6 +666,7 @@ async function chatScreen(id, peerId, isGroup) {
     card.querySelector('.reacts')?.remove();
     const quote = quoteNode(m, jump);
     if (quote) { const who = card.querySelector('.who'); if (who) who.after(quote); else card.prepend(quote); }
+    if (m.poll) card.querySelector('.poll')?.replaceWith(pollFor(m));
     const time = card.querySelector('.time');
     time.replaceWith(meta(m));
     const reacts = reactionsNode(m, react);
@@ -734,21 +757,25 @@ async function chatScreen(id, peerId, isGroup) {
     const answer = open ? [[t('პასუხი'), () => startReply(m)]] : [];
     const save = m.file ? [[t('ჩამოტვირთვა'), () => download(m)]] : [];
     const top = open ? reactionRow(m, react) : null;
+    const manage = [
+      ...(space && myRole >= 2 ? [pinned?.id === m.id ? [t('დაპინვის მოხსნა'), () => pin(0)] : [t('დაპინვა'), () => pin(m.id)]] : []),
+      ...(m.poll && !m.poll.closed && (m.sender === me.id || myRole >= 2) ? [[t('გამოკითხვის დასრულება'), () => spacePost('poll/close', { message: m.id }).then(({ poll }) => put({ ...m, poll })).catch((e) => toast(e.message))]] : []),
+    ];
     if (m.sender !== me.id) {
       const author = people.get(m.sender) || info.user || { id: m.sender, name: m.sender_name, username: '' };
       // დაბლოკვის შემდეგ საუბარი თავიდან იხატება, რომ მისი წერილები გაქრეს.
       const after = () => render();
       return sheet([
-        ...answer, ...save,
+        ...answer, ...save, ...manage,
         ...(m.body ? [[t('კოპირება'), () => copy(m.body)]] : []),
-        ...(moderator ? [[t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true]] : []),
+        ...(moderates(m) ? [[t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true]] : []),
         [t('საჩივარი'), () => reportSheet(author, m.id, after), true],
         [t('დაბლოკვა'), () => confirmBlock(author, after), true],
       ], null, top);
     }
     sheet([
-      ...answer, ...save,
-      ...(m.body ? [[t('რედაქტირება'), () => startEdit(m)], [t('კოპირება'), () => copy(m.body)]] : []),
+      ...answer, ...save, ...manage,
+      ...(m.body ? [...(m.poll ? [] : [[t('რედაქტირება'), () => startEdit(m)]]), [t('კოპირება'), () => copy(m.body)]] : []),
       [t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true],
     ], null, top);
   }
@@ -807,6 +834,7 @@ async function chatScreen(id, peerId, isGroup) {
   const anyInput = bigInput('');
   const pick = el('button', { type: 'button', className: 'round', 'aria-label': t('მიმაგრება'), onclick: () => sheet([
     [t('ფოტო'), () => file.click()], [t('ვიდეო'), () => videoInput.click()], [t('ფაილი'), () => anyInput.click()],
+    ...(space ? [[t('გამოკითხვა'), () => pollSheet(peerId, shown)]] : []),
   ], t('ვიდეო და ფაილი მაქს. 25 MB')) }, icon('clip'));
   const sendButton = el('button', { type: 'submit', className: 'round accent', 'aria-label': t('გაგზავნა'), hidden: true }, icon('send'));
   const micButton = el('button', { type: 'button', className: 'round accent', 'aria-label': t('ხმოვანის ჩაწერა'), onclick: () => record() }, icon('mic'));
@@ -930,7 +958,13 @@ async function chatScreen(id, peerId, isGroup) {
   function head(data) {
     if (isGroup) {
       for (const u of data.members) people.set(u.id, u);
-      moderator = !!data.group.space && data.group.owner === me.id;
+      space = !!data.group.space;
+      myRole = data.role || 0;
+      staff = data.staff || {};
+      pinned = data.pinned || null;
+      pinBar.hidden = !pinned;
+      unpin.hidden = myRole < 2;
+      if (pinned) pinLabel.replaceChildren(el('b', {}, pinned.name), ` ${quoteText({ kind: pinned.kind, body: pinned.body })}`);
       pic.replaceChildren(face({ id: peerId, name: data.group.name, grp: true, space: data.group.space, cover: data.group.cover, faces: data.members.filter((u) => u.id !== me.id).slice(0, 2) }));
       title.textContent = data.group.name;
       plain = t('წევრები: {n} · ინფორმაცია', { n: data.members.length });
@@ -941,6 +975,12 @@ async function chatScreen(id, peerId, isGroup) {
     }
     paintSub();
   }
+  async function refreshHead() {
+    try {
+      const data = await api(`/api/group?id=${peerId}`);
+      if (id === renderId) head(data);
+    } catch (e) { toast(e.message); location.hash = '#/'; }
+  }
   let muted = !!info.muted;
   const muteItem = () => [[muted ? t('ხმის ჩართვა') : t('ხმის გათიშვა'), () => chatPrefs({ with: peerId }, { muted: !muted })
     .then((p) => { muted = p.muted; }).catch((e) => toast(e.message))]];
@@ -949,7 +989,7 @@ async function chatScreen(id, peerId, isGroup) {
     el(isGroup ? 'a' : 'div', { className: 'whois', ...(isGroup ? { href: `#/groupinfo/${peerId}` } : {}) }, el('div', {}, title, sub), isGroup ? icon('next') : null),
     ...(isGroup || info.blocked ? [] : callButtons(info.user)),
     ...(isGroup ? [] : [el('button', { type: 'button', className: 'callmini', 'aria-label': t('მენიუ'), onclick: () => userMenu(info.user, info.blocked, () => render(), muteItem()) }, icon('more'))])),
-  scroller, upBar, replyBar, editBar, ...(info.blocked ? [el('div', { className: 'blockbar' }, el('span', {}, t('ეს ადამიანი დაბლოკილი გყავს.')),
+  pinBar, scroller, upBar, replyBar, editBar, ...(info.blocked ? [el('div', { className: 'blockbar' }, el('span', {}, t('ეს ადამიანი დაბლოკილი გყავს.')),
     el('button', { type: 'button', onclick: async () => { try { await setBlocked(info.user, false); render(); } catch (e) { toast(e.message); } } }, t('განბლოკვა')))] : [form, recBar]));
 
   const here = (m) => (isGroup ? m.group_id === peerId : !m.group_id && [m.sender, m.recipient].includes(peerId));
@@ -972,11 +1012,7 @@ async function chatScreen(id, peerId, isGroup) {
       if (isGroup || group || by !== peerId) return;
       for (const { msg } of [...seen.values()]) if (msg.sender === me.id && !msg.read_at) put({ ...msg, read_at: Date.now() });
     },
-    onGroup: async (g) => {
-      if (!isGroup || g.id !== peerId) return;
-      try { head(await api(`/api/group?id=${peerId}`)); }
-      catch (e) { toast(e.message); location.hash = '#/'; }
-    },
+    onGroup: (g) => (isGroup && g.id === peerId ? refreshHead() : null),
     onTyping: async ({ from, name, group }) => {
       if (isGroup ? group !== peerId : group || from !== peerId) return;
       clearTimeout(typing.get(from)?.timer);
@@ -1061,19 +1097,25 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
   if (added) pendingAdd.set(added[1]);
+  const invited = /^#\/s\/([A-Za-z0-9_-]{8,20})$/.exec(location.hash);
+  if (invited) pendingSpace.set(invited[1]);
   if (!me) {
     const form = /^#\/(login|register|recover)$/.exec(location.hash);
     return form ? authScreen(form[1]) : welcomeScreen();
   }
   const route = /^#\/(chat|group|groupinfo)\/(\d+)$/.exec(location.hash);
   const waiting = added ? added[1] : ['', '#', '#/'].includes(location.hash) ? pendingAdd.get() : null;
+  const spacePage = /^#\/space\/(\d+)$/.exec(location.hash);
+  const code = invited ? invited[1] : ['', '#', '#/'].includes(location.hash) ? pendingSpace.get() : null;
   try {
     if (waiting) return await addScreen(id, waiting);
+    if (code) { pendingSpace.set(null); return await spaceScreen(id, { code }); }
+    if (spacePage) return await spaceScreen(id, { id: Number(spacePage[1]) });
     if (route?.[1] === 'groupinfo') await groupInfoScreen(id, Number(route[2]));
     else if (route) await chatScreen(id, Number(route[2]), route[1] === 'group');
     else if (location.hash === '#/new') searchScreen(id);

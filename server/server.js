@@ -14,6 +14,7 @@ const safetyModule = require('./safety');
 const accountModule = require('./account');
 const sosModule = require('./sos');
 const extrasModule = require('./extras');
+const spacesModule = require('./spaces');
 const panelModule = require('./panel');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -23,8 +24,6 @@ const PUBLIC = path.join(__dirname, '..', 'public');
 const DAY = 86400000;
 const SESSION_DAYS = 30;
 const GROUP_MAX = 50;
-const SPACE_MAX = 200; // სივრცე (საჯარო ჯგუფი)
-const SPACE_KINDS = ['travel', 'sport', 'film', 'study', 'music', 'games', 'food', 'other'];
 const VOICE_MAX_SEC = 120;
 fs.mkdirSync(PHOTOS, { recursive: true });
 
@@ -78,8 +77,6 @@ CREATE INDEX IF NOT EXISTS msg_voice ON messages(voice);
 `);
 // სივრცე ჩვეულებრივი ჯგუფია, რომელსაც space სვეტში თემა უწერია; გაგდებული ვეღარ შედის.
 if (!q('PRAGMA table_info(rooms)').all().some((c) => c.name === 'space')) db.exec('ALTER TABLE rooms ADD COLUMN space TEXT');
-// cover: სივრცის სურათი (messages.photo-სგან განსასხვავებლად სხვა სახელი).
-if (!q('PRAGMA table_info(rooms)').all().some((c) => c.name === 'cover')) db.exec('ALTER TABLE rooms ADD COLUMN cover TEXT');
 db.exec('CREATE TABLE IF NOT EXISTS bans(room_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(room_id, user_id))');
 // deleted: წაშლილი ანგარიში (ცარიელი რიგი); banned: ადმინისტრატორის დაბლოკილი.
 for (const column of ['deleted', 'banned', 'admin']) {
@@ -193,6 +190,7 @@ function view(msg, viewer) {
   out.reply = null;
   out.reactions = [];
   if (msg.deleted) return out;
+  if (msg.group_id) { const poll = spaces.poll(msg.id, viewer); if (poll) out.poll = poll; }
   if (reply_to) {
     const r = getMessage(reply_to);
     if (!r || r.deleted) out.reply = { id: reply_to, kind: 'deleted' };
@@ -221,10 +219,11 @@ function quoted(me, to, id) {
   return same ? m.id : null;
 }
 
-function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null, file = null, file_name = null, file_size = null, reply = null }) {
+function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null, file = null, file_name = null, file_size = null, reply = null, attach = null }) {
   const r = q('INSERT INTO messages(sender, recipient, group_id, body, photo, voice, dur, file, file_name, file_size, reply_to, created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(me.id, to.user ? to.user.id : 0, to.room ? to.room.id : null, body, photo, voice, dur, file, file_name, file_size, quoted(me, to, reply), Date.now());
   const msg = getMessage(r.lastInsertRowid);
+  attach?.(msg.id); // დამატებითი მონაცემი (გამოკითხვა) გაგზავნამდე
   broadcast('message', msg);
   notify(me, to, msg).catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message));
   return view(msg, me.id);
@@ -301,6 +300,7 @@ function wipeMessage(msg) {
   // file_size რჩება: დღიური ლიმიტი წაშლით არ უნდა განულდეს.
   q("UPDATE messages SET body = '', photo = NULL, voice = NULL, dur = NULL, file = NULL, file_name = NULL, reply_to = NULL, deleted = ? WHERE id = ?").run(Date.now(), msg.id);
   q('DELETE FROM reactions WHERE message_id = ?').run(msg.id);
+  spaces.wiped(msg);
   removeFile(msg.photo);
   removeFile(msg.voice);
   extras.removeAttachment(msg.file);
@@ -312,16 +312,26 @@ function addMember(roomId, userId, history = false) {
   const last = q('SELECT COALESCE(MAX(id), 0) AS id FROM messages').get().id;
   q('INSERT OR IGNORE INTO members(room_id, user_id, added, since_id, last_read) VALUES(?,?,?,?,?)').run(roomId, userId, Date.now(), history ? 0 : last, last);
 }
+// ოთახი წერილებთან, ფაილებთან და ყველა ჩანაწერთან ერთად.
+function destroyRoom(id) {
+  spaces.destroyed(id);
+  for (const m of q('SELECT photo, voice, file FROM messages WHERE group_id = ?').all(id)) { removeFile(m.photo); removeFile(m.voice); extras.removeAttachment(m.file); }
+  q('DELETE FROM messages WHERE group_id = ?').run(id);
+  for (const table of ['members', 'bans']) q(`DELETE FROM ${table} WHERE room_id = ?`).run(id);
+  q('DELETE FROM rooms WHERE id = ?').run(id);
+  extras.prune();
+}
 function removeMember(r, userId) {
   q('DELETE FROM members WHERE room_id = ? AND user_id = ?').run(r.id, userId);
-  const next = q('SELECT user_id FROM members WHERE room_id = ? ORDER BY added, rowid LIMIT 1').get(r.id);
-  if (!next) {
-    for (const m of q('SELECT photo, voice, file FROM messages WHERE group_id = ?').all(r.id)) { removeFile(m.photo); removeFile(m.voice); extras.removeAttachment(m.file); }
-    q('DELETE FROM messages WHERE group_id = ?').run(r.id);
-    removeFile(q('SELECT cover FROM rooms WHERE id = ?').get(r.id)?.cover);
-    q('DELETE FROM rooms WHERE id = ?').run(r.id);
-    q('DELETE FROM bans WHERE room_id = ?').run(r.id);
-  } else if (r.owner === userId) q('UPDATE rooms SET owner = ? WHERE id = ?').run(next.user_id, r.id);
+  q('DELETE FROM space_mods WHERE room_id = ? AND user_id = ?').run(r.id, userId);
+  // შემქმნელის წასვლისას სივრცე ჯერ მოდერატორს გადაეცემა.
+  const next = q(`SELECT user_id FROM members WHERE room_id = ?1 ORDER BY
+    user_id IN (SELECT user_id FROM space_mods WHERE room_id = ?1) DESC, added, rowid LIMIT 1`).get(r.id);
+  if (!next) return destroyRoom(r.id);
+  if (r.owner === userId) {
+    q('UPDATE rooms SET owner = ? WHERE id = ?').run(next.user_id, r.id);
+    q('DELETE FROM space_mods WHERE room_id = ? AND user_id = ?').run(r.id, next.user_id);
+  }
   extras.prune();
 }
 const groupChanged = (roomId, ids) => ids.forEach((id) => push(id, 'group', { id: roomId }));
@@ -503,13 +513,15 @@ async function api(req, res, url) {
     const msg = Number.isSafeInteger(Number(b.id)) && getMessage(Number(b.id));
     if (!msg || msg.deleted) throw new Fail(404, 'შეტყობინება ვერ მოიძებნა');
     const r = msg.group_id ? room(msg.group_id, me.id) : null;
-    const moderator = route.endsWith('/delete') && r?.space && r.owner === me.id && msg.id > r.since_id;
+    // მოდერატორი, შემქმნელი და ადმინი შლიან მხოლოდ მათზე დაბალი დონის ადამიანის წერილს.
+    const level = r?.space ? spaces.rank(r, me.id) : 0;
+    const moderator = route.endsWith('/delete') && level >= spaces.MOD && level > spaces.rank(r, msg.sender) && msg.id > r.since_id;
     if (msg.sender !== me.id && !moderator) throw new Fail(404, 'შეტყობინება ვერ მოიძებნა');
     limit(`change:${me.id}`, 30, 10000);
     if (route.endsWith('/edit')) {
       if (!msg.group_id) safety.allow(me.id, msg.recipient);
       const body = String(b.body || '').trim();
-      if (msg.photo || msg.voice) throw new Fail(400, 'მხოლოდ ტექსტის რედაქტირება შეიძლება');
+      if (msg.photo || msg.voice || spaces.isPoll(msg.id)) throw new Fail(400, 'მხოლოდ ტექსტის რედაქტირება შეიძლება');
       if (!body || body.length > 4000) throw new Fail(400, 'შეტყობინება ცარიელია ან ძალიან გრძელია');
       if (body !== msg.body) q('UPDATE messages SET body = ?, edited = ? WHERE id = ?').run(body, Date.now(), msg.id);
     } else {
@@ -606,7 +618,7 @@ async function api(req, res, url) {
     const r = room(Number(url.searchParams.get('id')), me.id);
     const members = q(`SELECT u.id, u.username, u.name, u.avatar FROM members m JOIN users u ON u.id = m.user_id
       WHERE m.room_id = ? ORDER BY m.added, m.rowid`).all(r.id);
-    return send(res, 200, { group: { id: r.id, name: r.name, owner: r.owner, space: r.space, cover: r.cover }, members, muted: extras.isMuted(me.id, `g${r.id}`) });
+    return send(res, 200, { group: { id: r.id, name: r.name, owner: r.owner, space: r.space, cover: r.cover }, members, muted: extras.isMuted(me.id, `g${r.id}`), ...(r.space ? spaces.info(r, me.id) : {}) });
   }
   if (route === 'POST /api/group/add') {
     const b = await readJson(req);
@@ -625,75 +637,15 @@ async function api(req, res, url) {
     const b = await readJson(req);
     const r = room(Number(b.group), me.id);
     const userId = Number(b.user);
+    if (r.space && userId !== me.id) { spaces.kick(r, me, userId); return send(res, 200, {}); }
     if (userId !== me.id && r.owner !== me.id) throw new Fail(403, 'წევრის წაშლა მხოლოდ ჯგუფის შემქმნელს შეუძლია');
     const ids = memberIds(r.id);
     if (!ids.includes(userId)) throw new Fail(404, 'მომხმარებელი ჯგუფში არ არის');
     removeMember(r, userId);
-    if (r.space && userId !== me.id && q('SELECT 1 FROM rooms WHERE id = ?').get(r.id)) q('INSERT OR IGNORE INTO bans(room_id, user_id) VALUES(?,?)').run(r.id, userId);
     groupChanged(r.id, ids);
     return send(res, 200, {});
   }
 
-  // ---- სივრცეები: საჯარო ჯგუფები ----
-  if (route === 'GET /api/spaces') {
-    const term = String(url.searchParams.get('q') || '').trim().slice(0, 40).toLowerCase();
-    // SQLite-ის lower() მხოლოდ ლათინურს ცვლის, ამიტომ ფილტრი JS-შია.
-    const spaces = q(`SELECT r.id, r.name, r.space AS kind, r.cover, COUNT(m.user_id) AS members, MAX(m.user_id = ?1) AS joined
-      FROM rooms r JOIN members m ON m.room_id = r.id
-      WHERE r.space IS NOT NULL AND r.id NOT IN (SELECT room_id FROM bans WHERE user_id = ?1)
-      GROUP BY r.id ORDER BY members DESC, r.id DESC`).all(me.id)
-      .filter((s) => !term || s.name.toLowerCase().includes(term)).slice(0, 100);
-    return send(res, 200, { spaces });
-  }
-  if (route === 'POST /api/spaces') {
-    const b = await readJson(req);
-    const name = String(b.name || '').trim();
-    if (!name || name.length > 40) throw new Fail(400, 'ჩაწერე სივრცის სახელი (მაქს. 40 სიმბოლო)');
-    const kind = SPACE_KINDS.includes(b.kind) ? b.kind : 'other';
-    limit(`space:${me.id}`, 5, 3600000);
-    const id = Number(q('INSERT INTO rooms(name, owner, created, space) VALUES(?,?,?,?)').run(name, me.id, Date.now(), kind).lastInsertRowid);
-    addMember(id, me.id, true);
-    groupChanged(id, [me.id]);
-    return send(res, 200, { group: { id, name, owner: me.id, space: kind } });
-  }
-  // სივრცის სურათს მხოლოდ შემქმნელი ცვლის; სივრცე საჯაროა, ამიტომ სურათს ყველა შესული ხედავს.
-  if (route === 'POST /api/spaces/photo' || route === 'POST /api/spaces/photo/remove') {
-    const r = room(Number(url.searchParams.get('id')), me.id);
-    if (!r.space || r.owner !== me.id) throw new Fail(403, 'სურათის შეცვლა მხოლოდ სივრცის შემქმნელს შეუძლია');
-    limit(`cover:${me.id}`, 20, 600000);
-    let name = null;
-    if (route === 'POST /api/spaces/photo') {
-      const data = await readBody(req, 1024 * 1024);
-      const ext = imageType(data);
-      if (!ext) throw new Fail(400, 'მხოლოდ JPG ან PNG ფოტო');
-      name = saveFile(data, ext);
-    }
-    const old = q('SELECT cover FROM rooms WHERE id = ?').get(r.id);
-    if (!old) { removeFile(name); throw new Fail(404, 'სივრცე ვერ მოიძებნა'); }
-    q('UPDATE rooms SET cover = ? WHERE id = ?').run(name, r.id);
-    removeFile(old.cover);
-    groupChanged(r.id, memberIds(r.id));
-    return send(res, 200, { cover: name });
-  }
-  const cover = req.method === 'GET' && /^\/api\/spaces\/photos\/([a-f0-9]{32}\.(jpg|png))$/.exec(url.pathname);
-  if (cover) {
-    if (!q('SELECT 1 FROM rooms WHERE cover = ?').get(cover[1])) throw new Fail(404, 'ვერ მოიძებნა');
-    return sendFile(req, res, path.join(PHOTOS, cover[1]));
-  }
-  if (route === 'POST /api/spaces/join') {
-    const b = await readJson(req);
-    const id = Number(b.id);
-    const r = Number.isSafeInteger(id) && q('SELECT id FROM rooms WHERE id = ? AND space IS NOT NULL').get(id);
-    if (!r || q('SELECT 1 FROM bans WHERE room_id = ? AND user_id = ?').get(id, me.id)) throw new Fail(404, 'სივრცე ვერ მოიძებნა');
-    limit(`join:${me.id}`, 30, 600000);
-    const ids = memberIds(id);
-    if (!ids.includes(me.id)) {
-      if (ids.length >= SPACE_MAX) throw new Fail(400, 'სივრცე სავსეა');
-      addMember(id, me.id, true);
-      groupChanged(id, memberIds(id));
-    }
-    return send(res, 200, {});
-  }
 
   if (route === 'GET /api/events') {
     const set = streams.get(me.id) || new Set();
@@ -714,6 +666,7 @@ async function api(req, res, url) {
   if (await safety.handle(route, req, res, url, me) !== false) return;
   if (await account.handle(route, req, res, url, me) !== false) return;
   if (await sos.handle(route, req, res, url, me) !== false) return;
+  if (await spaces.handle(route, req, res, url, me) !== false) return;
   if (await extras.handle(route, req, res, url, me) !== false) return;
   if (await panel.handle(route, req, res, url, me) !== false) return;
   throw new Fail(404, 'ვერ მოიძებნა');
@@ -733,8 +686,10 @@ const places = locationModule({ db, q, Fail, limit, push, send, readJson, peer, 
 
 const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson, data: DATA, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile });
 
+const spaces = spacesModule({ db, q, Fail, limit, push, send, readJson, readBody, safety, memberIds, addMember, removeMember, destroyRoom, groupChanged, getMessage, broadcast, saveMessage, saveFile, removeFile, imageType, sendFile, photos: PHOTOS });
+
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
-  onDelete: (userId) => { calls.cut(userId); places.forget(userId); } });
+  onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); } });
 
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
   erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });

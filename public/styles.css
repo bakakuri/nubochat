@@ -539,8 +539,9 @@ html.dark .toast{background:#ECECF8;color:#15142B}
 .abtn.danger{background:#FDECEF;color:#B11E34}
 .owner.off{background:#FDECEF;color:#B11E34}
 .livedot{flex:none;width:10px;height:10px;border-radius:5px;background:#17B26A}
-.admintabs{display:grid;grid-template-columns:1fr 1fr;margin-left:14px;margin-right:14px}
-.admintabs button{height:38px;padding:0 8px}
+.admintabs{display:grid;grid-template-columns:repeat(6,1fr);margin-left:14px;margin-right:14px}
+.admintabs button{grid-column:span 2;height:38px;padding:0 4px;min-width:0;font-size:13px}
+.admintabs button:nth-child(n+4){grid-column:span 3}
 .adminbody .section{margin:6px 10px 0}
 .adminbody .hint{padding:0}
 .adminbody .settings .setting{padding-left:18px}
@@ -572,3 +573,56 @@ html.dark .appbar b{background-image:linear-gradient(90deg,#B3A2FF,#5FD6F2)}
 .logo{position:relative;display:flex;flex:none}
 .logo .santa{display:none}
 html.newyear .logo .santa{display:block;position:absolute;left:-9px;top:-13px;width:30px;height:30px;rotate:-18deg;border-radius:0;pointer-events:none}
+
+/* ---- სივრცის გვერდი, ფილტრი, გამოკითხვა, პინი ---- */
+.sheet.tall{max-height:92dvh;overflow-y:auto}
+textarea.field{height:auto;min-height:64px;padding:12px 18px;border-radius:22px;resize:none;font:inherit;line-height:1.35}
+.kindbar{display:flex;flex:none;gap:6px;overflow-x:auto;padding:10px 16px 0;scrollbar-width:none}
+.kindbar::-webkit-scrollbar{display:none}
+.kindbar button{flex:none;min-height:38px;padding:0 15px;border-radius:19px;background:rgba(255,255,255,.82);border:1px solid #fff;font-size:13px;font-weight:600;color:#45436A}
+.kindbar button[aria-pressed=true]{background:#15142B;border-color:#15142B;color:#fff}
+.spaceinfo{margin:12px 16px 0;padding:12px 16px;border-radius:22px;background:rgba(255,255,255,.86);border:1px solid #fff}
+.spaceinfo small{font-size:12px;font-weight:700;color:#55566E}
+.spaceinfo p{margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.spaceacts{display:flex;justify-content:center;gap:10px;margin:14px 16px 2px}
+.spaceacts:empty{display:none}
+.spaceacts button{display:flex;flex:1;min-width:0;max-width:130px;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:20px;background:rgba(255,255,255,.86);border:1px solid #fff;font-size:12px;font-weight:700;color:#5443D6}
+.spaceacts svg{width:22px;height:22px}
+.spacejoin{padding:4px 16px 0}
+.spacejoin .gradient{width:100%}
+.spacelink{display:block;min-height:44px;margin:14px auto;padding:0 20px;font-size:14px;font-weight:600;color:#55566E}
+.spacefoot{display:flex;flex:none;flex-direction:column}
+.spacefoot:empty{display:none}
+.spacefoot .leave{margin-top:8px}
+.sheet.invite .qr{display:block;width:220px;max-width:100%;height:auto;margin:0 auto 8px;border-radius:18px}
+.sheet.invite .link{padding:0 12px 10px;font-size:12px;text-align:center;overflow-wrap:anywhere;user-select:all}
+.spacerow .tile{width:46px;height:46px;border-radius:15px}
+.pinbar{display:flex;flex:none;align-items:center;gap:4px;margin:8px 12px 0;padding:2px 4px 2px 14px;border-radius:20px;background:rgba(255,255,255,.9);border:1px solid #fff;box-shadow:0 8px 20px rgba(80,70,180,.12)}
+.pinbar[hidden],.pinbar .unpin[hidden]{display:none}
+.pinbar .pinned{display:flex;flex:1;min-width:0;min-height:40px;align-items:center;gap:8px;text-align:left;font-size:13px}
+.pinbar .pinned span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pinbar svg{flex:none;width:17px;height:17px;color:#5443D6}
+.pinbar .unpin{display:flex;flex:none;width:40px;height:40px;align-items:center;justify-content:center}
+.pollbox{min-width:220px}
+.poll{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.poll button{position:relative;display:flex;min-height:42px;align-items:center;justify-content:space-between;gap:10px;overflow:hidden;padding:8px 12px;border-radius:14px;background:#F1EFFF;border:1.5px solid transparent;color:#15142B;text-align:left}
+.poll button.on{border-color:#6D4AFF;font-weight:700}
+.poll button:disabled{opacity:1;cursor:default}
+.poll i{position:absolute;left:0;top:0;bottom:0;background:rgba(109,74,255,.2);transition:width .35s}
+.poll span{position:relative;overflow-wrap:anywhere;min-width:0}
+.poll b{position:relative;flex:none;font-size:13px}
+.poll small{font-size:12px;opacity:.75}
+.bubble.me .poll button{background:rgba(255,255,255,.92)}
+.bubble.me .poll button.on{border-color:#15142B}
+.pollfields .field{margin-bottom:8px}
+html.dark :is(.kindbar button,.spaceinfo,.spaceacts button,.pinbar){background:#26263F;border-color:rgba(255,255,255,.09);color:#ECECF8}
+html.dark .kindbar button[aria-pressed=true]{background:linear-gradient(135deg,#6D4AFF,#0B7FA8);color:#fff}
+html.dark :is(.spaceinfo small,.spacelink){color:#A9A9C6}
+html.dark .spacelink.danger{color:#FF8A99}
+html.dark :is(.spaceacts button,.pinbar svg){color:#B9AEFF}
+html.dark .poll button{background:#2A2A46;color:#ECECF8}
+html.dark .bubble.me .poll button{background:rgba(255,255,255,.18);color:#fff}
+html.dark .bubble.me .poll button.on{border-color:#fff}
+.spacelink.danger{color:#B11E34}
+@media (max-width:359px){.admintabs{margin-left:8px;margin-right:8px}.admintabs button{font-size:11px;padding:0 1px}}
+.scroll>.hint{padding:12px 16px 8px}

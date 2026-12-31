@@ -4,7 +4,7 @@ let adminTab = 'stats';
 
 async function adminScreen(id) {
   const body = el('div', { className: 'adminbody' });
-  const TABS = [['stats', 'მიმოხილვა'], ['reports', 'საჩივრები'], ['users', 'მომხმარებლები'], ['design', 'დიზაინი']];
+  const TABS = [['stats', 'მიმოხილვა'], ['reports', 'საჩივრები'], ['users', 'მომხმარებლები'], ['spaces', 'სივრცეები'], ['design', 'დიზაინი']];
   const tabs = TABS.map(([key, label]) => el('button', { type: 'button', onclick: () => { adminTab = key; show().catch((e) => toast(e.message)); } }, t(label)));
   app.replaceChildren(subhead('#/profile', t('ადმინ პანელი')), el('div', { className: 'segments admintabs', role: 'group' }, ...tabs), el('div', { className: 'scroll' }, body));
   const paintTabs = () => tabs.forEach((tab, i) => { const on = TABS[i][0] === adminTab; tab.className = on ? 'on' : ''; tab.setAttribute('aria-pressed', String(on)); });
@@ -22,20 +22,50 @@ async function adminScreen(id) {
       card(s.today, 'წერილი 24 საათში'), card(s.messages, 'სულ წერილი'), card(s.groups, 'ჯგუფები'), card(s.spaces, 'სივრცეები'),
       card(s.banned, 'დაბლოკილი'), card(s.files ? sizeLabel(s.files) : '0', 'ფაილები'), s.free === null ? null : card(`${(s.free / 1073741824).toFixed(1)} GB`, 'თავისუფალი ადგილი', s.free < 2147483648 ? 'alarm' : ''))];
   }
+  const reasonName = (reason) => t((REPORT_REASONS.find((x) => x[0] === reason) || REPORT_REASONS[3])[1]);
+  const removeSpace = (r) => sheet([[t('დიახ, წაიშალოს'), () => act('/api/spaces/delete', { id: r.room }).catch((e) => toast(e.message)), true]],
+    t('„{name}“ წერილებთან ერთად სამუდამოდ წაიშლება.', { name: r.name }));
   async function reports() {
-    const { reports: list } = await api('/api/admin/reports');
-    if (!list.length) return [el('p', { className: 'nothing' }, t('ახალი საჩივარი არ არის.'))];
-    return list.map((r) => {
+    const { reports: list, spaces: rooms } = await api('/api/admin/reports');
+    if (!list.length && !rooms.length) return [el('p', { className: 'nothing' }, t('ახალი საჩივარი არ არის.'))];
+    const spaceReports = rooms.map((r) => el('div', { className: 'report' },
+      el('div', { className: 'rhead' }, el('b', {}, reasonName(r.reason)), el('small', {}, when(r.created))),
+      el('p', {}, `@${r.reporter} → ${t('სივრცე')} „${r.name}“`),
+      el('div', { className: 'actions' },
+        button('დახურვა', () => act('/api/admin/space-report', { id: r.id })),
+        button('სივრცის ნახვა', () => { location.hash = `#/space/${r.room}`; }),
+        button('სივრცის წაშლა', () => removeSpace(r), true))));
+    return [...spaceReports, ...list.map((r) => {
       const u = { id: r.target, username: r.username };
       return el('div', { className: 'report' },
-        el('div', { className: 'rhead' }, el('b', {}, t((REPORT_REASONS.find((x) => x[0] === r.reason) || REPORT_REASONS[3])[1])), el('small', {}, when(r.created))),
+        el('div', { className: 'rhead' }, el('b', {}, reasonName(r.reason)), el('small', {}, when(r.created))),
         el('p', {}, `@${r.reporter} → @${r.username} (${r.name})`),
         r.body ? el('blockquote', {}, r.body) : null,
         el('div', { className: 'actions' },
           button('დახურვა', () => act('/api/admin/report', { id: r.id })),
           r.hasMessage ? button('წერილის წაშლა', () => act('/api/admin/report', { id: r.id, remove: true }), true) : null,
           r.admin || r.banned ? null : button('დაბლოკვა', () => confirmBan(u), true)));
-    });
+    })];
+  }
+
+  // ---- ყველა სივრცე: გახსნისას ადმინს სრული მართვა აქვს ----
+  const roomList = el('div', { className: 'people' });
+  let roomTerm = '';
+  let roomTimer = 0;
+  let roomSeq = 0;
+  const roomSearch = el('input', { className: 'search', type: 'search', placeholder: t('მოძებნე სივრცე'), 'aria-label': t('მოძებნე სივრცე'), oninput: () => {
+    roomTerm = roomSearch.value.trim();
+    clearTimeout(roomTimer);
+    roomTimer = setTimeout(() => loadRooms().catch((e) => toast(e.message)), 250);
+  } });
+  async function loadRooms() {
+    const mine = ++roomSeq;
+    const { spaces: rooms } = await api(`/api/admin/spaces?q=${encodeURIComponent(roomTerm)}`);
+    if (mine !== roomSeq || id !== renderId) return;
+    roomList.replaceChildren(...(rooms.length ? rooms.map((r) => el('a', { className: 'person spacerow', href: `#/space/${r.id}` }, spaceTile(r.kind, r.cover),
+      el('div', { className: 'mid' }, el('b', {}, r.name), el('span', {}, `${r.owner ? `@${r.owner} · ` : ''}${t('წევრები ({n})', { n: r.members })}`)),
+      r.reports ? el('span', { className: 'owner off', 'aria-label': t('ღია საჩივარი') }, `⚠ ${r.reports}`) : null))
+      : [el('p', { className: 'nothing' }, t('ვერაფერი მოიძებნა'))]));
   }
 
   const results = el('div', { className: 'people' });
@@ -113,6 +143,10 @@ async function adminScreen(id) {
     if (tab === 'users') {
       body.replaceChildren(searchbox(search), results);
       return loadUsers();
+    }
+    if (tab === 'spaces') {
+      body.replaceChildren(searchbox(roomSearch), roomList);
+      return loadRooms();
     }
     const nodes = await (tab === 'stats' ? stats() : tab === 'design' ? design() : reports());
     if (id === renderId && tab === adminTab) body.replaceChildren(...nodes.filter(Boolean));

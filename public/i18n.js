@@ -7,6 +7,27 @@ const LANGS = {
   de: { locale: 'de-DE', name: 'Deutsch' },
 };
 const DICT = {
+  // ჩატების სია
+  'კვი': ['Sun', 'Вс', 'So'],
+  'ორშ': ['Mon', 'Пн', 'Mo'],
+  'სამ': ['Tue', 'Вт', 'Di'],
+  'ოთხ': ['Wed', 'Ср', 'Mi'],
+  'ხუთ': ['Thu', 'Чт', 'Do'],
+  'პარ': ['Fri', 'Пт', 'Fr'],
+  'შაბ': ['Sat', 'Сб', 'Sa'],
+  'დილა მშვიდობისა': ['Good morning', 'Доброе утро', 'Guten Morgen'],
+  'დღე მშვიდობისა': ['Good afternoon', 'Добрый день', 'Guten Tag'],
+  'საღამო მშვიდობისა': ['Good evening', 'Добрый вечер', 'Guten Abend'],
+  'გუშინ': ['Yesterday', 'Вчера', 'Gestern'],
+  'ყველა': ['All', 'Все', 'Alle'],
+  'წაუკითხავი': ['Unread', 'Непрочитанные', 'Ungelesen'],
+  'ჯგუფები': ['Groups', 'Группы', 'Gruppen'],
+  'ჯერ ჩატი არ გაქვს': ['No chats yet', 'Пока нет чатов', 'Noch keine Chats'],
+  'წაუკითხავი წერილი არ არის': ['No unread messages', 'Нет непрочитанных сообщений', 'Keine ungelesenen Nachrichten'],
+  'ჯგუფი ჯერ არ გაქვს': ['No groups yet', 'Пока нет групп', 'Noch keine Gruppen'],
+  'მოძებნე ჩატი': ['Search chats', 'Поиск чатов', 'Chats durchsuchen'],
+  'ძებნა': ['Search', 'Поиск', 'Suchen'],
+  'ვერაფერი მოიძებნა': ['Nothing found', 'Ничего не найдено', 'Nichts gefunden'],
   // აღდგენა და ახალი შესვლის ეკრანები
   'კეთილი დაბრუნება!': ['Welcome back!', 'С возвращением!', 'Willkommen zurück!'],
   'შენი ხალხი გელოდება': ['Your people are waiting', 'Твои люди ждут тебя', 'Deine Leute warten auf dich'],

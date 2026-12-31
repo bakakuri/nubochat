@@ -355,18 +355,22 @@ async function api(req, res, url) {
       WITH mine AS (
         SELECT CASE WHEN sender = ?1 THEN recipient ELSE sender END AS peer, MAX(id) AS last
         FROM messages WHERE group_id IS NULL AND (sender = ?1 OR recipient = ?1) GROUP BY peer)
-      SELECT u.id, u.username, u.name, u.avatar, m.id AS last, m.body, m.photo, m.voice, m.deleted, m.created, m.sender,
+      SELECT u.id, u.username, u.name, u.avatar, m.id AS last, m.body, m.photo, m.voice, m.dur, m.deleted, m.created, m.sender,
         (SELECT COUNT(*) FROM messages x WHERE x.sender = u.id AND x.recipient = ?1 AND x.group_id IS NULL
           AND x.read_at IS NULL AND x.deleted IS NULL) AS unread
       FROM mine JOIN users u ON u.id = mine.peer JOIN messages m ON m.id = mine.last`).all(me.id);
     const groups = q(`
-      SELECT r.id, r.name, 1 AS grp, COALESCE(m.id, 0) AS last, m.body, m.photo, m.voice, m.deleted,
+      SELECT r.id, r.name, 1 AS grp, COALESCE(m.id, 0) AS last, m.body, m.photo, m.voice, m.dur, m.deleted,
         COALESCE(m.created, mb.added) AS created, m.sender, u.name AS sender_name,
         (SELECT COUNT(*) FROM messages x WHERE x.group_id = r.id AND x.id > mb.last_read AND x.sender != ?1 AND x.deleted IS NULL) AS unread
       FROM members mb JOIN rooms r ON r.id = mb.room_id
         LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE group_id = r.id AND id > mb.since_id)
         LEFT JOIN users u ON u.id = m.sender
       WHERE mb.user_id = ?1`).all(me.id);
+    // ჯგუფის ხატულისთვის ორი წევრის სახე
+    const faces = q(`SELECT u.id, u.name, u.avatar FROM members x JOIN users u ON u.id = x.user_id
+      WHERE x.room_id = ? AND x.user_id != ? ORDER BY x.added, x.rowid LIMIT 2`);
+    for (const g of groups) g.faces = faces.all(g.id, me.id);
     const chats = [...direct, ...groups].sort((a, b) => b.created - a.created || b.last - a.last);
     return send(res, 200, { chats });
   }

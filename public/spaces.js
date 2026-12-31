@@ -36,7 +36,7 @@ async function spacesScreen(id) {
     clearTimeout(timer);
     timer = setTimeout(() => load().catch((e) => toast(e.message)), 250);
   } });
-  app.replaceChildren(el('div', { className: 'top' }, el('h1', {}, t('სივრცეები')), el('button', { type: 'button', className: 'tool accent', 'aria-label': t('ახალი სივრცე'), onclick: newSpace }, icon('plus'))),
+  app.replaceChildren(appbar(el('button', { type: 'button', className: 'tool accent', 'aria-label': t('ახალი სივრცე'), onclick: newSpace }, icon('plus'))), el('div', { className: 'top' }, el('h1', {}, t('სივრცეები'))),
     searchbox(input), el('div', { className: 'scroll' }, grid), nav('spaces'));
 
   const open = (s) => {

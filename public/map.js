@@ -177,8 +177,7 @@ async function mapScreen(id) {
     if (point) { here = point; map.center(point.lat, point.lon, 15); }
     load().catch(() => {});
   }) }, 'SOS');
-  app.replaceChildren(el('div', { className: 'mapview' }, map.box, sos,
-    el('div', { className: 'mapcard topcard' }, el('h1', {}, t('რუკა')), found),
+  app.replaceChildren(appbar(found), el('div', { className: 'mapview' }, map.box, sos,
     el('div', { className: 'maptools' }, step('გადიდება', 1, '+'), step('დაპატარავება', -1, '−'), locate),
     el('a', { className: 'osm', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors'),
     mine), nav('map'));

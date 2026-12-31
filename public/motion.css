@@ -40,7 +40,7 @@
 
 /* გვერდის გაჩენა */
 #app.entering>:not(nav,.sky-layer,.clouds){animation:screen-in .5s cubic-bezier(.2,.8,.3,1) backwards}
-#app.entering>.chathead,#app.entering>.chatshead{animation-name:drop-in}
+#app.entering>.chathead,#app.entering>.appbar{animation-name:drop-in}
 #app.entering>.composer{animation-name:lift-in;animation-delay:.08s}
 @keyframes screen-in{from{opacity:0;translate:0 18px}}
 @keyframes drop-in{from{opacity:0;translate:0 -16px}}

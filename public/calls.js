@@ -280,7 +280,7 @@ async function callsScreen(id) {
   let missed = false;
   const list = el('div', { className: 'calllist' });
   const tabs = ['ყველა', 'გამოტოვებული'].map((label, i) => el('button', { type: 'button', onclick: () => { missed = i === 1; paint(); } }, t(label)));
-  app.replaceChildren(el('div', { className: 'top' }, el('h1', {}, t('ზარები')), el('button', { type: 'button', className: 'tool accent', 'aria-label': t('ახალი ზარი'), onclick: () => newCall().catch((e) => toast(e.message)) }, icon('plus'))),
+  app.replaceChildren(appbar(el('button', { type: 'button', className: 'tool accent', 'aria-label': t('ახალი ზარი'), onclick: () => newCall().catch((e) => toast(e.message)) }, icon('plus'))), el('div', { className: 'top' }, el('h1', {}, t('ზარები'))),
     el('div', { className: 'segments', role: 'group' }, ...tabs), el('div', { className: 'scroll' }, list), nav('calls'));
   const isMissed = (c) => !c.out && !c.answered && !c.live;
   function paint() {

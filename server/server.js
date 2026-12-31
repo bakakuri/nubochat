@@ -59,6 +59,7 @@ if (db.prepare('PRAGMA user_version').get().user_version < 2) {
   add('messages', 'deleted', 'INTEGER');
   db.exec('PRAGMA user_version = 2');
 }
+if (!q('PRAGMA table_info(push_tokens)').all().some((c) => c.name === 'lang')) db.exec('ALTER TABLE push_tokens ADD COLUMN lang TEXT');
 db.exec(`
 CREATE INDEX IF NOT EXISTS msg_group ON messages(group_id, id);
 CREATE INDEX IF NOT EXISTS msg_voice ON messages(voice);
@@ -165,17 +166,28 @@ function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null
 }
 
 // ტელეფონის შეტყობინება. ტექსტი განზრახ არ იგზავნება Google-ის გავლით.
+const NOTES = { // [ფოტო, ხმოვანი, ტექსტი]
+  ka: ['ახალი ფოტო', 'ხმოვანი შეტყობინება', 'ახალი შეტყობინება'],
+  en: ['New photo', 'Voice message', 'New message'],
+  ru: ['Новое фото', 'Голосовое сообщение', 'Новое сообщение'],
+  de: ['Neues Foto', 'Sprachnachricht', 'Neue Nachricht'],
+};
 async function notify(from, to, msg) {
-  const what = msg.photo ? 'ახალი ფოტო' : msg.voice ? 'ხმოვანი შეტყობინება' : 'ახალი შეტყობინება';
-  const note = to.room
-    ? { title: to.room.name, body: `${from.name}: ${what}`, chat: `g${to.room.id}` }
-    : { title: from.name, body: what, chat: String(from.id) };
+  const kind = msg.photo ? 0 : msg.voice ? 1 : 2;
   for (const userId of audience(msg)) {
     if (userId === from.id) continue;
-    const tokens = q(`SELECT p.token FROM push_tokens p JOIN sessions s ON s.token = p.session
-                      WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now()).map((r) => r.token);
-    const dead = await fcm.send(tokens, note);
-    for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
+    const rows = q(`SELECT p.token, p.lang FROM push_tokens p JOIN sessions s ON s.token = p.session
+                    WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now());
+    for (const lang of Object.keys(NOTES)) { // თითოეულ ტელეფონს თავის ენაზე
+      const tokens = rows.filter((r) => (NOTES[r.lang] ? r.lang : 'ka') === lang).map((r) => r.token);
+      if (!tokens.length) continue;
+      const what = NOTES[lang][kind];
+      const note = to.room
+        ? { title: to.room.name, body: `${from.name}: ${what}`, chat: `g${to.room.id}` }
+        : { title: from.name, body: what, chat: String(from.id) };
+      const dead = await fcm.send(tokens, note);
+      for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
+    }
   }
 }
 
@@ -277,10 +289,12 @@ async function api(req, res, url) {
   if (route === 'GET /api/me') return send(res, 200, { user: me });
   if (route === 'GET /api/push-config') return send(res, 200, { config: fcm.clientConfig() });
   if (route === 'POST /api/push-token') {
-    const token = String((await readJson(req)).token || '');
+    const b = await readJson(req);
+    const token = String(b.token || '');
     if (!/^[A-Za-z0-9_:-]{20,4096}$/.test(token)) throw new Fail(400, 'არასწორი მოთხოვნა');
     limit(`push:${me.id}`, 30, 600000);
-    q('INSERT OR REPLACE INTO push_tokens(token, user_id, session, created) VALUES(?,?,?,?)').run(token, me.id, sha(cookieToken(req)), Date.now());
+    q('INSERT OR REPLACE INTO push_tokens(token, user_id, session, created, lang) VALUES(?,?,?,?,?)')
+      .run(token, me.id, sha(cookieToken(req)), Date.now(), Object.hasOwn(NOTES, b.lang) ? b.lang : 'ka');
     q(`DELETE FROM push_tokens WHERE user_id = ?1 AND token NOT IN
        (SELECT token FROM push_tokens WHERE user_id = ?1 ORDER BY created DESC, rowid DESC LIMIT 10)`).run(me.id);
     return send(res, 200, {});
@@ -479,7 +493,7 @@ async function api(req, res, url) {
 }
 
 // ---- სტატიკური ფაილები: მხოლოდ public საქაღალდის სია ----
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
 const files = new Map(fs.readdirSync(PUBLIC).filter((f) => TYPES[path.extname(f)])
   .map((f) => [`/${f}`, { type: TYPES[path.extname(f)], data: fs.readFileSync(path.join(PUBLIC, f)) }]));
 files.set('/', files.get('/index.html'));
@@ -493,7 +507,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     const file = req.method === 'GET' && files.get(url.pathname);
     if (!file) throw new Fail(404, 'ვერ მოიძებნა');
-    res.writeHead(200, { 'Content-Type': file.type, 'Cache-Control': file.type === 'image/png' ? 'public, max-age=86400' : 'no-cache' });
+    res.writeHead(200, { 'Content-Type': file.type, 'Cache-Control': file.type.startsWith('image/') ? 'public, max-age=86400' : 'no-cache' });
     res.end(file.data);
   } catch (e) {
     if (!(e instanceof Fail)) console.error(e);

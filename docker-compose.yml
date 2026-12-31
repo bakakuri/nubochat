@@ -10,5 +10,15 @@ services:
       - ./secrets:/secrets:ro
     environment:
       SECRETS_DIR: /secrets
+
+  # TURN: ზარი მაშინაც რომ შედგეს, როცა ორი ტელეფონი პირდაპირ ვერ უკავშირდება.
+  turn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./turn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    command: ["turnserver", "-c", "/etc/coturn/turnserver.conf"]
+
 volumes:
   data:

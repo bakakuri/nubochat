@@ -309,3 +309,32 @@ nav svg{flex:none}
 .sheet .kinds button{display:inline-block;width:auto;min-height:40px;padding:0 14px;border-radius:20px;background:#F1EFFF;color:#45436A;font-size:13px}
 .sheet .kinds button[aria-pressed=true]{background:#15142B;color:#fff}
 .sheet form .gradient,.sheet .gradient{width:100%}
+/* ზარები */
+.calllist{display:flex;flex-direction:column;gap:8px;padding:12px 14px 6px}
+.callrow{display:flex;align-items:center;gap:10px;min-height:68px;padding:8px 10px;border-radius:24px;background:rgba(255,255,255,.76);border:1px solid #fff;box-shadow:0 8px 22px rgba(80,70,180,.10);color:#15142B}
+.callrow .av{width:48px;height:48px;border-radius:17px;flex:none}
+.callrow a,.callrow>b{flex:1;min-width:0;color:inherit;text-decoration:none}
+.callrow b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.callrow small{display:block;font-size:12px;color:#55566E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.callrow.missed small{color:#B11E34;font-weight:600}
+.callmini{width:42px;height:42px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:15px;background:#F1EFFF;color:#5443D6}
+.sheet .callmini{display:flex;width:42px;min-height:42px;padding:0;background:#F1EFFF;color:#5443D6}
+.sheet .callrow{box-shadow:none;background:#fff}
+.picklist{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow-y:auto}
+.callui{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(48px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom));color:#fff;background:linear-gradient(160deg,#3B2BB8,#15142B 55%,#0A5C78)}
+.callui .remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none}
+.callui.seeing .remote{opacity:1}
+.callwho{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;max-width:100%;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.callwho .av{width:120px;height:120px;border-radius:42px;font-size:46px}
+.callwho h2{font-size:26px;overflow-wrap:anywhere}
+.callui.seeing .callwho .av{display:none}
+.callstate{font-size:16px;font-weight:600}
+.callui .local{position:absolute;right:14px;bottom:calc(128px + env(safe-area-inset-bottom));width:104px;height:140px;object-fit:cover;border-radius:20px;border:2px solid #fff;background:#000;transform:scaleX(-1)}
+.callbar{position:relative;display:flex;gap:18px;justify-content:center}
+.callbtn{width:64px;height:64px;display:flex;align-items:center;justify-content:center;border-radius:32px;background:rgba(255,255,255,.2);color:#fff}
+.callbtn svg{width:28px;height:28px}
+.callbtn[aria-pressed=true]{background:#fff;color:#15142B}
+.callbtn.no{background:#D0243F}
+.callbtn.yes{background:#0B8A55}
+.callui.over .callbar{visibility:hidden}
+@media (max-width:359px){.callbar{gap:10px}.callbtn{width:58px;height:58px}.chathead .callmini{width:36px;height:36px}.chathead{gap:6px}}

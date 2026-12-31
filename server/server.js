@@ -7,6 +7,7 @@ const path = require('node:path');
 const { promisify } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
 const fcm = require('./push');
+const callsModule = require('./calls');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
@@ -121,8 +122,8 @@ function readBody(req, max) {
     req.on('error', reject);
   });
 }
-async function readJson(req) {
-  const raw = await readBody(req, 16 * 1024);
+async function readJson(req, max = 16 * 1024) {
+  const raw = await readBody(req, max);
   try { const v = JSON.parse(raw.toString('utf8') || '{}'); if (v && typeof v === 'object') return v; } catch {}
   throw new Fail(400, 'არასწორი მოთხოვნა');
 }
@@ -179,10 +180,10 @@ function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null
 
 // ტელეფონის შეტყობინება. ტექსტი განზრახ არ იგზავნება Google-ის გავლით.
 const NOTES = { // [ფოტო, ხმოვანი, ტექსტი]
-  ka: ['ახალი ფოტო', 'ხმოვანი შეტყობინება', 'ახალი შეტყობინება'],
-  en: ['New photo', 'Voice message', 'New message'],
-  ru: ['Новое фото', 'Голосовое сообщение', 'Новое сообщение'],
-  de: ['Neues Foto', 'Sprachnachricht', 'Neue Nachricht'],
+  ka: ['ახალი ფოტო', 'ხმოვანი შეტყობინება', 'ახალი შეტყობინება', 'შემომავალი ზარი'],
+  en: ['New photo', 'Voice message', 'New message', 'Incoming call'],
+  ru: ['Новое фото', 'Голосовое сообщение', 'Новое сообщение', 'Входящий звонок'],
+  de: ['Neues Foto', 'Sprachnachricht', 'Neue Nachricht', 'Eingehender Anruf'],
 };
 async function notify(from, to, msg) {
   const kind = msg.photo ? 0 : msg.voice ? 1 : 2;
@@ -200,6 +201,18 @@ async function notify(from, to, msg) {
       const dead = await fcm.send(tokens, note);
       for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
     }
+  }
+}
+
+// შემომავალი ზარის შეტყობინება ტელეფონზე (თუ Firebase ჩართულია).
+async function ring(from, userId) {
+  const rows = q(`SELECT p.token, p.lang FROM push_tokens p JOIN sessions s ON s.token = p.session
+                  WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now());
+  for (const lang of Object.keys(NOTES)) {
+    const tokens = rows.filter((r) => (NOTES[r.lang] ? r.lang : 'ka') === lang).map((r) => r.token);
+    if (!tokens.length) continue;
+    const dead = await fcm.send(tokens, { title: from.name, body: NOTES[lang][3], chat: String(from.id) });
+    for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
   }
 }
 
@@ -577,11 +590,16 @@ async function api(req, res, url) {
     res.write('retry: 3000\n\n');
     const s = { res, token: sha(cookieToken(req)) };
     streams.set(me.id, set.add(s));
-    res.on('close', () => { set.delete(s); if (!set.size) streams.delete(me.id); });
+    res.on('close', () => { set.delete(s); if (!set.size) streams.delete(me.id); calls.left(me.id); });
+    calls.replay(me.id, s);
     return;
   }
+  if (await calls.handle(route, req, res, url, me) !== false) return;
   throw new Fail(404, 'ვერ მოიძებნა');
 }
+
+const calls = callsModule({ db, q, Fail, limit, push, streams, send, readJson, peer, ring,
+  secretsDir: process.env.SECRETS_DIR || path.join(__dirname, '..', 'secrets'), turnHost: process.env.TURN_HOST });
 
 // ---- სტატიკური ფაილები: მხოლოდ public საქაღალდის სია ----
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };

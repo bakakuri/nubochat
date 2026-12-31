@@ -43,6 +43,9 @@ const ICONS = {
   k_games: 'M7 8h10a5 5 0 015 5v1a4 4 0 01-7 2.5h-6A4 4 0 012 14v-1a5 5 0 015-5zM7 11v4M5 13h4M16 12h.01M18 14h.01',
   k_food: 'M7 3v7a2 2 0 002 2v9M5 3v6M9 3v6M17 3c-2 1-3 4-3 8h3v10',
   k_other: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  video: 'M3 7a2 2 0 012-2h9a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2zM16 10l5-3v10l-5-3',
+  hangup: 'M3 15c0-3 4-5 9-5s9 2 9 5l-2 2-4-1.5V13a14 14 0 00-6 0v2.5L5 17z',
+  flip: 'M4 9a8 8 0 0114-3l2 2M20 4v4h-4M20 15a8 8 0 01-14 3l-2-2M4 20v-4h4',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
   play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', more: 'M12 5h.01M12 12h.01M12 19h.01',
 };
@@ -85,7 +88,7 @@ async function api(url, { method = 'GET', body, raw } = {}) {
 function nav(active) {
   const item = (href, key, ic, label) => el('a', { href, className: active === key ? 'on' : '', 'aria-label': label }, icon(ic), el('span', {}, label));
   const soon = (ic, label) => el('button', { type: 'button', 'aria-label': label, onclick: () => toast(t('{what}: მალე დაემატება', { what: label })) }, icon(ic));
-  return el('nav', {}, item('#/', 'chats', 'chat', t('ჩატები')), item('#/spaces', 'spaces', 'grid', t('სივრცეები')), soon('pin', t('რუკა')), soon('phone', t('ზარები')), item('#/profile', 'profile', 'user', t('პროფილი')));
+  return el('nav', {}, item('#/', 'chats', 'chat', t('ჩატები')), item('#/spaces', 'spaces', 'grid', t('სივრცეები')), soon('pin', t('რუკა')), item('#/calls', 'calls', 'phone', t('ზარები')), item('#/profile', 'profile', 'user', t('პროფილი')));
 }
 const back = (to = '#/') => el('button', { type: 'button', className: 'round', 'aria-label': t('უკან'), onclick: () => (location.hash = to) }, icon('back'));
 
@@ -748,7 +751,7 @@ async function chatScreen(id, peerId, isGroup) {
   }
   head(info);
   app.replaceChildren(el('div', { className: 'chathead' }, back(), pic,
-    el(isGroup ? 'a' : 'div', { className: 'whois', ...(isGroup ? { href: `#/groupinfo/${peerId}` } : {}) }, el('div', {}, title, sub), isGroup ? icon('next') : null)), scroller, editBar, form, recBar);
+    el(isGroup ? 'a' : 'div', { className: 'whois', ...(isGroup ? { href: `#/groupinfo/${peerId}` } : {}) }, el('div', {}, title, sub), isGroup ? icon('next') : null), ...(isGroup ? [] : callButtons(info.user))), scroller, editBar, form, recBar);
 
   const here = (m) => (isGroup ? m.group_id === peerId : !m.group_id && [m.sender, m.recipient].includes(peerId));
   view = {
@@ -815,8 +818,9 @@ async function render() {
   view.leave?.();
   view = {};
   document.querySelector('.shade')?.remove();
+  if (!me && call) hangUp();
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   if (!me) {
@@ -830,6 +834,7 @@ async function render() {
     else if (location.hash === '#/new') searchScreen(id);
     else if (location.hash === '#/newgroup') newGroupScreen(id);
     else if (location.hash === '#/spaces') await spacesScreen(id);
+    else if (location.hash === '#/calls') await callsScreen(id);
     else if (location.hash === '#/profile') profileScreen();
     else await chatsScreen(id);
   } catch (e) {
@@ -845,6 +850,7 @@ function connect() {
   for (const [name, handler] of [['message', 'onMessage'], ['update', 'onUpdate'], ['read', 'onRead'], ['group', 'onGroup']]) {
     events.addEventListener(name, (e) => view[handler]?.(JSON.parse(e.data))?.catch(() => {}));
   }
+  events.addEventListener('call', (e) => onCall(JSON.parse(e.data)));
 }
 // შეტყობინებები მუშაობს მხოლოდ Android აპში: აპი გვაძლევს ტოკენს, ჩვენ სერვერს ვუგზავნით.
 function enablePush() {

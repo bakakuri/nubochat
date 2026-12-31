@@ -24,11 +24,66 @@ done
 for f in ./*firebase-adminsdk*.json; do
   if [ -f "$f" ]; then mv -f "$f" secrets/firebase-service.json; fi
 done
+# ზარების (TURN) საიდუმლო ერთხელ იქმნება და სერვერზე რჩება.
+[ -s secrets/turn-secret ] || (umask 077 && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > secrets/turn-secret)
 chmod 700 secrets
 find secrets -type f -exec chmod 600 {} +
 chown -R 1000:1000 secrets 2>/dev/null || true
 
-docker compose up -d --build
+# coturn-ის პარამეტრები. შიდა ქსელის მისამართებზე გადამისამართება აკრძალულია.
+mkdir -p turn
+IP=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+NEW=$(
+  echo "listening-port=3478"
+  [ -z "$IP" ] || printf 'listening-ip=%s\nrelay-ip=%s\n' "$IP" "$IP"
+  cat <<CONF
+min-port=49160
+max-port=49300
+realm=$DOMAIN
+use-auth-secret
+static-auth-secret=$(cat secrets/turn-secret)
+fingerprint
+stale-nonce=600
+user-quota=12
+total-quota=120
+no-tls
+no-dtls
+no-tcp-relay
+no-cli
+no-multicast-peers
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=::1
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+log-file=stdout
+simple-log
+CONF
+)
+CHANGED=
+if [ "$NEW" != "$(cat turn/turnserver.conf 2>/dev/null || true)" ]; then
+  printf '%s\n' "$NEW" > turn/turnserver.conf
+  CHANGED=1
+fi
+chmod 600 turn/turnserver.conf
+chown 65534:65534 turn/turnserver.conf 2>/dev/null || true
+
+docker compose up -d --build web
+
+# TURN ცალკე ირთვება: თუ ვერ ჩაირთო, საიტი მაინც მუშაობს.
+if docker compose up -d turn; then
+  [ -z "$CHANGED" ] || docker compose restart turn
+  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
+    ufw allow 3478 >/dev/null && ufw allow 49160:49300/udp >/dev/null && echo "ფაირვოლში გაიხსნა ზარების პორტები: 3478 და 49160-49300/udp."
+  fi
+else
+  echo "ყურადღება: ზარების სერვერი (TURN) ვერ ჩაირთო. საიტი მუშაობს." >&2
+fi
 
 # დომენის მიბმა Caddy-ზე. სხვა საიტების ჩანაწერები არ იცვლება.
 if [ ! -f "$CADDYFILE" ]; then

@@ -150,7 +150,7 @@ nav .on span{display:inline}
 .chat.unread .side{color:#0B6680}
 .chat .badge{min-width:22px;height:22px;border-radius:11px;font-size:12px;background:linear-gradient(135deg,#6D4AFF,#0B7FA8)}
 nav svg{flex:none}
-@media (max-width:359px){nav{margin-left:10px;margin-right:10px}nav a,nav button{min-width:42px;gap:6px}nav .on{flex:none;padding:0 10px}}
+@media (max-width:359px){nav{margin-left:8px;margin-right:8px;padding:5px}nav a,nav button{min-width:38px;gap:5px;font-size:12px}nav .on{flex:none;padding:0 9px}}
 .nothing{padding:28px 20px;text-align:center;color:#55566E}
 .empty .primary.pill{display:inline-block;width:auto;padding:0 28px;margin-top:14px}
 /* საუბარი */
@@ -284,3 +284,28 @@ nav svg{flex:none}
 .setting .langs button.on{color:#fff}
 .setting.out{color:#B11E34}
 .setting.out .tile{background:#FDECEF;color:#B11E34}
+/* სივრცეები */
+.top .tool{flex:none}
+.spaces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px 16px}
+.spaces .empty{grid-column:1/-1}
+.space{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:14px;min-height:164px;padding:16px;border-radius:28px;text-align:left;color:#fff;box-shadow:0 14px 28px rgba(80,70,180,.22)}
+.space .tile{width:48px;height:48px;border-radius:17px;background:rgba(255,255,255,.24)}
+.space>span:last-child{min-width:0;max-width:100%}
+.space b{display:block;font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+.space small{font-size:12px}
+.space.k-travel,.tile.k-travel{background:linear-gradient(150deg,#6D4AFF,#3B2BB8)}
+.space.k-sport,.tile.k-sport{background:linear-gradient(150deg,#0B7FA8,#0A5C78)}
+.space.k-film,.tile.k-film{background:linear-gradient(150deg,#B4376B,#7E2350)}
+.space.k-study,.tile.k-study{background:linear-gradient(150deg,#9A5B12,#6E3F0A)}
+.space.k-music,.tile.k-music{background:linear-gradient(150deg,#8A2FC4,#5B1E86)}
+.space.k-games,.tile.k-games{background:linear-gradient(150deg,#0B7A55,#07543A)}
+.space.k-food,.tile.k-food{background:linear-gradient(150deg,#C2461B,#8A2F0E)}
+.space.k-other,.tile.k-other{background:linear-gradient(150deg,#45518F,#2C3566)}
+.space .tile[class]{background:rgba(255,255,255,.24)}
+.chathead .tile{width:44px;height:44px;border-radius:15px}
+.grouphead .tile{width:96px;height:96px;border-radius:34px}
+.grouphead .tile svg{width:40px;height:40px}
+.kinds{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 12px}
+.sheet .kinds button{display:inline-block;width:auto;min-height:40px;padding:0 14px;border-radius:20px;background:#F1EFFF;color:#45436A;font-size:13px}
+.sheet .kinds button[aria-pressed=true]{background:#15142B;color:#fff}
+.sheet form .gradient,.sheet .gradient{width:100%}

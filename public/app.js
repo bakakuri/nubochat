@@ -35,6 +35,14 @@ const ICONS = {
   logout: 'M9 5H5v14h4M15 8l4 4-4 4M19 12H9',
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z',
+  k_travel: 'M3 11l18-7-7 18-3-7z',
+  k_sport: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8l4 3-1.5 4.5h-5L8 11zM12 3v5M16 11l4.5-1.5M14.5 15.5l2.5 4M9.5 15.5L7 19.5M8 11L3.5 9.5',
+  k_film: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4',
+  k_study: 'M4 5a3 3 0 013-1h5v16H7a3 3 0 00-3 1zM20 5a3 3 0 00-3-1h-5v16h5a3 3 0 013 1z',
+  k_music: 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z',
+  k_games: 'M7 8h10a5 5 0 015 5v1a4 4 0 01-7 2.5h-6A4 4 0 012 14v-1a5 5 0 015-5zM7 11v4M5 13h4M16 12h.01M18 14h.01',
+  k_food: 'M7 3v7a2 2 0 002 2v9M5 3v6M9 3v6M17 3c-2 1-3 4-3 8h3v10',
+  k_other: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
   play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', more: 'M12 5h.01M12 12h.01M12 19h.01',
 };
@@ -77,15 +85,15 @@ async function api(url, { method = 'GET', body, raw } = {}) {
 function nav(active) {
   const item = (href, key, ic, label) => el('a', { href, className: active === key ? 'on' : '', 'aria-label': label }, icon(ic), el('span', {}, label));
   const soon = (ic, label) => el('button', { type: 'button', 'aria-label': label, onclick: () => toast(t('{what}: მალე დაემატება', { what: label })) }, icon(ic));
-  return el('nav', {}, item('#/', 'chats', 'chat', t('ჩატები')), soon('grid', t('სივრცეები')), soon('pin', t('რუკა')), soon('phone', t('ზარები')), item('#/profile', 'profile', 'user', t('პროფილი')));
+  return el('nav', {}, item('#/', 'chats', 'chat', t('ჩატები')), item('#/spaces', 'spaces', 'grid', t('სივრცეები')), soon('pin', t('რუკა')), soon('phone', t('ზარები')), item('#/profile', 'profile', 'user', t('პროფილი')));
 }
 const back = (to = '#/') => el('button', { type: 'button', className: 'round', 'aria-label': t('უკან'), onclick: () => (location.hash = to) }, icon('back'));
 
 // ---- ქვედა მენიუ ----
-function sheet(actions) {
+function sheet(actions, note) {
   const close = () => shade.remove();
   const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) close(); } },
-    el('div', { className: 'sheet glass' }, ...actions.map(([label, fn, danger]) => el('button', { type: 'button', className: danger ? 'danger' : '', onclick: () => { close(); fn(); } }, label)),
+    el('div', { className: 'sheet glass' }, note ? el('p', { className: 'ask' }, note) : null, ...actions.map(([label, fn, danger]) => el('button', { type: 'button', className: danger ? 'danger' : '', onclick: () => { close(); fn(); } }, label)),
       el('button', { type: 'button', onclick: close }, t('გაუქმება'))));
   document.body.append(shade);
 }
@@ -299,7 +307,7 @@ function when(ts) {
   const d = new Date(ts);
   return days < 7 ? t(WEEKDAYS[d.getDay()]) : `${two(d.getDate())}.${two(d.getMonth() + 1)}`;
 }
-const face = (c) => (c.grp && c.faces?.length > 1 ? el('div', { className: 'pair' }, avatar(c.faces[0]), avatar(c.faces[1])) : avatar(c));
+const face = (c) => (c.space ? spaceTile(c.space) : c.grp && c.faces?.length > 1 ? el('div', { className: 'pair' }, avatar(c.faces[0]), avatar(c.faces[1])) : avatar(c));
 function chatRow(c) {
   const who = c.sender === me.id ? t('შენ: ') : c.grp && c.sender ? `${c.sender_name}: ` : '';
   const mark = c.deleted ? null : c.voice ? 'mic' : c.photo ? 'photo' : null;
@@ -426,20 +434,26 @@ function newGroupScreen(id) {
 }
 async function groupInfoScreen(id, groupId) {
   const body = el('div', { className: 'scroll' });
-  const leave = el('button', { type: 'button', className: 'leave', onclick: () => sheet([[t('ჯგუფიდან გასვლა'), () => remove(me.id), true]]) }, t('ჯგუფიდან გასვლა'));
-  app.replaceChildren(subhead(`#/group/${groupId}`, t('ჯგუფი')), body, leave);
+  const leave = el('button', { type: 'button', className: 'leave', onclick: () => sheet([[leave.textContent, () => remove(me.id), true]]) }, t('ჯგუფიდან გასვლა'));
+  const head = subhead(`#/group/${groupId}`, t('ჯგუფი'));
+  const heading = head.querySelector('h1');
+  app.replaceChildren(head, body, leave);
   let search = null;
   async function remove(user) {
     try {
       await api('/api/group/remove', { method: 'POST', body: { group: groupId, user } });
       if (user === me.id) location.hash = '#/'; else await load();
+      if (user !== me.id && body.dataset.space) toast(t('გაგდებული ვეღარ შემოვა'));
     } catch (e) { toast(e.message); }
   }
   async function load() {
     const { group, members } = await api(`/api/group?id=${groupId}`);
     if (id !== renderId) return;
     const owner = group.owner === me.id;
-    if (owner && !search) {
+    body.dataset.space = group.space || '';
+    heading.textContent = group.space ? t('სივრცე') : t('ჯგუფი');
+    leave.textContent = group.space ? t('სივრციდან გასვლა') : t('ჯგუფიდან გასვლა');
+    if (owner && !group.space && !search) {
       const results = el('div', { className: 'people' });
       const input = userSearch(id, results, (u) => person(u, { onclick: async () => {
         try {
@@ -459,7 +473,7 @@ async function groupInfoScreen(id, groupId) {
     }
     const others = members.filter((u) => u.id !== me.id).slice(0, 2);
     body.replaceChildren(
-      el('div', { className: 'grouphead' }, face({ id: groupId, name: group.name, grp: true, faces: others }), el('h2', {}, group.name), el('p', {}, t('წევრები ({n})', { n: members.length }))),
+      el('div', { className: 'grouphead' }, face({ id: groupId, name: group.name, grp: true, space: group.space, faces: others }), el('h2', {}, group.name), el('p', {}, t('წევრები ({n})', { n: members.length }))),
       search || el('span'),
       el('div', { className: 'people' }, ...members.map((u) => person(u, u.id === me.id ? { name: t('{name} (შენ)', { name: u.name }) } : {},
         u.id === group.owner ? el('span', { className: 'owner' }, t('შემქმნელი'))
@@ -490,6 +504,7 @@ async function chatScreen(id, peerId, isGroup) {
   const hi = el('div', { className: 'empty hi', hidden: true }, el('img', { src: '/bubble.webp', alt: '' }), el('p', {}, t('ჯერ წერილი არ არის. მიესალმე!')));
   const scroller = el('div', { className: 'scroll' }, box, hi);
   const people = new Map(); // ჯგუფის წევრები სურათებისთვის
+  let moderator = false; // სივრცის შემქმნელს სხვისი წერილის წაშლაც შეუძლია
   const seen = new Map(); // id -> { msg, node }
   const older = el('button', { type: 'button', className: 'older', hidden: true, onclick: () => load(Math.min(...seen.keys())) }, t('ძველი შეტყობინებები'));
   box.append(older);
@@ -512,7 +527,7 @@ async function chatScreen(id, peerId, isGroup) {
       : m.body;
     const card = el('div', { className: `bubble${mine ? ' me' : ''}${m.photo && !m.deleted ? ' media' : ''}` },
       isGroup && !mine ? el('div', { className: `who t${m.sender % 5}` }, m.sender_name) : null, content, meta(m));
-    if (mine) hold(card, () => actions(m.id));
+    if (mine || (moderator && !m.deleted)) hold(card, () => actions(m.id));
     if (!isGroup || mine) return card;
     return el('div', { className: 'from' }, avatar(people.get(m.sender) || { id: m.sender, name: m.sender_name }, true), card);
   }
@@ -600,6 +615,7 @@ async function chatScreen(id, peerId, isGroup) {
   function actions(messageId) {
     const m = seen.get(messageId)?.msg;
     if (!m || m.deleted) return;
+    if (m.sender !== me.id) return sheet([[t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true]]);
     sheet([
       ...(m.body ? [[t('რედაქტირება'), () => startEdit(m)], [t('კოპირება'), () => copy(m.body)]] : []),
       [t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true],
@@ -720,7 +736,8 @@ async function chatScreen(id, peerId, isGroup) {
   function head(data) {
     if (isGroup) {
       for (const u of data.members) people.set(u.id, u);
-      pic.replaceChildren(face({ id: peerId, name: data.group.name, grp: true, faces: data.members.filter((u) => u.id !== me.id).slice(0, 2) }));
+      moderator = !!data.group.space && data.group.owner === me.id;
+      pic.replaceChildren(face({ id: peerId, name: data.group.name, grp: true, space: data.group.space, faces: data.members.filter((u) => u.id !== me.id).slice(0, 2) }));
       title.textContent = data.group.name;
       sub.textContent = t('წევრები: {n} · ინფორმაცია', { n: data.members.length });
     } else {
@@ -799,7 +816,7 @@ async function render() {
   view = {};
   document.querySelector('.shade')?.remove();
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   if (!me) {
@@ -812,6 +829,7 @@ async function render() {
     else if (route) await chatScreen(id, Number(route[2]), route[1] === 'group');
     else if (location.hash === '#/new') searchScreen(id);
     else if (location.hash === '#/newgroup') newGroupScreen(id);
+    else if (location.hash === '#/spaces') await spacesScreen(id);
     else if (location.hash === '#/profile') profileScreen();
     else await chatsScreen(id);
   } catch (e) {
@@ -843,8 +861,9 @@ document.addEventListener('visibilitychange', () => {
   if (!events || events.readyState === EventSource.CLOSED) connect();
   view.refresh?.()?.catch(() => {});
 });
-(async () => {
+// სხვა ფაილები (სივრცეები, ზარები, რუკა) ჯერ ჩაიტვირთოს.
+addEventListener('DOMContentLoaded', async () => {
   try { me = (await api('/api/me')).user; connect(); enablePush(); }
   catch (e) { if (e.status !== 401) toast(e.message); }
   render();
-})();
+});

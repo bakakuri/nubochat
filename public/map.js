@@ -244,7 +244,7 @@ async function mapScreen(id) {
       } catch (e) { toast(e.message); submit.disabled = false; }
     } }, t('გაზიარება'));
     const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) shade.remove(); } },
-      el('div', { className: 'sheet glass' },
+      el('div', { className: 'sheet glass' }, illo('map', 'small center'),
         el('p', { className: 'ask' }, people.length ? t('ვინ დაინახოს, სად ხარ?') : t('ჯერ ვინმეს მიწერე — გაზიარება მიმოწერის შემდეგ შეიძლება.')),
         el('div', { className: 'picklist' }, ...rows),
         people.length ? el('div', { className: 'kinds' }, ...times) : null,

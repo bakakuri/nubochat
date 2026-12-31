@@ -7,7 +7,7 @@ const Motion = (() => {
   try { on = localStorage.getItem('nubo-motion') !== 'off'; } catch { /* ჩართული */ }
   root.classList.toggle('still', !on);
   // რა არის ჩართული საიტზე (ადმინი ცვლის).
-  let design = { snow: false, snowLevel: 2, orbs: true, clouds: true, bubbles: true, plane: true, transitions: true, chat: true, details: true };
+  let design = { snow: false, snowLevel: 2, newyear: false, orbs: true, clouds: true, bubbles: true, plane: true, transitions: true, chat: true, details: true };
   const active = () => on && !reduced.matches && !document.hidden;
   function set(value) {
     on = value;
@@ -24,6 +24,16 @@ const Motion = (() => {
     ...Array.from({ length: 12 }, (_, i) => el('i', { className: `mote m${i + 1}` })),
     el('img', { className: 'flyer', src: '/plane.webp', alt: '' }));
 
+  // ---- საახალწლო: ნაძვი, თოვლის კაცი, საჩუქრები და ფოიერვერკი (ადმინიდან) ----
+  const holiday = el('div', { className: 'holiday', 'aria-hidden': 'true' },
+    ...['tree', 'gifts', 'snowman'].map((n) => el('img', { className: n, src: `/art-${n}.webp`, alt: '' })),
+    ...[1, 2, 3].map((n) => el('img', { className: `firework f${n}`, src: '/art-fireworks.webp', alt: '' })));
+  function paintHoliday() {
+    root.classList.toggle('newyear', !!design.newyear);
+    if (!design.newyear) holiday.remove();
+    else if (holiday.parentNode !== app && app.childElementCount) app.append(holiday);
+  }
+
   // ---- გვერდის გაჩენა ----
   let shown = null;
   let timer = 0;
@@ -36,9 +46,10 @@ const Motion = (() => {
     timer = setTimeout(() => app.classList.remove('entering'), 1200);
   }
   new MutationObserver(() => {
-    const screen = [...app.children].some((c) => c !== layer);
+    const screen = [...app.children].some((c) => c !== layer && c !== holiday);
     if (!screen) return;
     if (layer.parentNode !== app) app.append(layer);
+    paintHoliday();
     const route = location.hash.replace(/^#\/?$/, '') + (app.classList.contains('sky') ? '*' : '');
     if (route !== shown) { shown = route; enter(); }
   }).observe(app, { childList: true });
@@ -105,6 +116,7 @@ const Motion = (() => {
     design = { ...design, ...next };
     for (const key of SWITCHES) root.classList.toggle(`no-${key}`, !design[key]);
     paintSnow();
+    paintHoliday();
     try { localStorage.setItem('nubo-design', JSON.stringify(design)); } catch { /* შემდეგ გახსნაზე სერვერიდან */ }
   }
   const load = () => api('/api/design').then(apply).catch(() => {});

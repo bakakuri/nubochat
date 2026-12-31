@@ -99,7 +99,7 @@ async function adminScreen(id) {
     const group = (title, ...rows) => [el('p', { className: 'section' }, t(title)), el('div', { className: 'settings' }, ...rows)];
     return [
       el('p', { className: 'hint' }, t('ცვლილება ყველა მომხმარებელს მაშინვე ეხება.')),
-      ...group('ზამთარი', toggle('snow', 'თოვლის ცვენა'), el('div', { className: 'segments levels', role: 'group', 'aria-label': t('თოვლის რაოდენობა') }, ...levels)),
+      ...group('ზამთარი', toggle('newyear', 'საახალწლო გაფორმება'), toggle('snow', 'თოვლის ცვენა'), el('div', { className: 'segments levels', role: 'group', 'aria-label': t('თოვლის რაოდენობა') }, ...levels)),
       ...group('ფონი', toggle('clouds', 'ცურავი ღრუბლები'), toggle('orbs', 'ფერადი ნათებები'), toggle('bubbles', 'ამომავალი ბუშტები'), toggle('plane', 'ქაღალდის თვითმფრინავი')),
       ...group('ეფექტები', toggle('transitions', 'გვერდის გადასვლა'), toggle('chat', 'ჩათის ეფექტები'), toggle('details', 'წვრილმანი მოძრაობები')),
       Motion.on && !matchMedia('(prefers-reduced-motion: reduce)').matches ? null

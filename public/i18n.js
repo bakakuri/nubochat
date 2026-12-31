@@ -7,6 +7,7 @@ const LANGS = {
   de: { locale: 'de-DE', name: 'Deutsch' },
 };
 const DICT = {
+  'საახალწლო გაფორმება': ['New Year decorations', 'Новогоднее оформление', 'Neujahrsdekoration'],
   'ფოტოს დამატება': ['Add photo', 'Добавить фото', 'Foto hinzufügen'],
   'სურათის შეცვლა მხოლოდ სივრცის შემქმნელს შეუძლია': ['Only the creator of the space can change its picture', 'Картинку может менять только создатель пространства', 'Nur wer den Raum erstellt hat, kann das Bild ändern'],
   // დიზაინის მართვა

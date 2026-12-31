@@ -297,10 +297,11 @@ nav .on .pic .av{box-shadow:0 0 0 2px #fff,0 0 0 4px #6D4AFF;animation:navpop .4
 .top .tool{flex:none}
 .spaces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px 16px}
 .spaces .empty{grid-column:1/-1}
-.space{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:14px;min-height:172px;padding:16px;border-radius:28px;text-align:left;color:#fff;box-shadow:0 14px 28px rgba(80,70,180,.22)}
+.space{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:14px;min-height:196px;padding:16px;border-radius:28px;text-align:left;color:#fff;box-shadow:0 14px 28px rgba(80,70,180,.22)}
 .space>span{position:relative;z-index:1;min-width:0;max-width:100%;text-shadow:0 1px 6px rgba(10,8,30,.45)}
-.space .cover{position:absolute;right:4px;top:8px;width:92%;height:auto;pointer-events:none}
+.space .cover{position:absolute;left:11%;top:0;width:78%;height:auto;pointer-events:none}
 .space.photo .cover{inset:0;width:100%;height:100%;object-fit:cover}
+.space.cloudy::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,30,0) 48%,rgba(10,8,30,.62) 74%,rgba(10,8,30,.72))}
 .space.photo::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,30,0) 40%,rgba(10,8,30,.78))}
 .space b{display:block;font-size:17px;line-height:1.25;overflow-wrap:anywhere}
 .space small{font-size:12px}
@@ -315,7 +316,6 @@ nav .on .pic .av{box-shadow:0 0 0 2px #fff,0 0 0 4px #6D4AFF;animation:navpop .4
 .chathead .tile{width:44px;height:44px;border-radius:15px}
 .grouphead .tile{width:96px;height:96px;border-radius:34px}
 .tile{overflow:hidden}
-.tile.cloudy img{width:86%;height:auto}
 .tile.photo img{width:100%;height:100%;object-fit:cover}
 .coveredit{position:relative}
 .coveredit>.tile{width:96px;height:96px;border-radius:34px}
@@ -561,3 +561,14 @@ html.dark .abtn.danger,html.dark .owner.off{background:#43202B;color:#FF8A99}
 .appbar+.mapview{margin-top:10px}
 html.dark .appbar{background:rgba(32,32,52,.95);border-color:rgba(255,255,255,.08)}
 html.dark .appbar b{background-image:linear-gradient(90deg,#B3A2FF,#5FD6F2)}
+
+/* ---- ილუსტრაციები ---- */
+.illo{display:block;width:210px;max-width:70%;height:auto;margin:0 auto 6px}
+.empty .illo{width:210px;max-width:70%;margin-bottom:6px}
+.illo.small{width:130px}
+.scroll>.illo.center{margin:4px auto 14px}
+.sheet .illo{margin-bottom:0}
+.tile.cloudy img{width:100%;height:auto}
+.logo{position:relative;display:flex;flex:none}
+.logo .santa{display:none}
+html.newyear .logo .santa{display:block;position:absolute;left:-9px;top:-13px;width:30px;height:30px;rotate:-18deg;border-radius:0;pointer-events:none}

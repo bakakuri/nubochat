@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 
 // საიტის დიზაინი: ერთია ყველასთვის, ადმინი ცვლის.
-const DESIGN = { snow: false, snowLevel: 2, orbs: true, clouds: true, bubbles: true, plane: true, transitions: true, chat: true, details: true };
+const DESIGN = { snow: false, snowLevel: 2, newyear: false, orbs: true, clouds: true, bubbles: true, plane: true, transitions: true, chat: true, details: true };
 
 module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data, getMessage, wipeMessage, erase, onBan }) => {
   db.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');

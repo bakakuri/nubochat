@@ -25,7 +25,7 @@ async function sosContacts(then) {
     } catch (e) { toast(e.message); save.disabled = false; }
   } }, t('შენახვა'));
   const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) shade.remove(); } },
-    el('div', { className: 'sheet glass' },
+    el('div', { className: 'sheet glass' }, illo('sos', 'small center'),
       el('p', { className: 'ask' }, people.length ? t('ვინ მიიღოს შენი SOS? (მაქს. 5)') : t('ჯერ ვინმეს მიწერე — SOS კონტაქტი მიმოწერის შემდეგ ემატება.')),
       el('div', { className: 'picklist' }, ...rows), people.length ? save : null,
       el('button', { type: 'button', onclick: () => shade.remove() }, t('გაუქმება'))));

@@ -39,7 +39,7 @@
 @keyframes flyby{0%{translate:0 0;rotate:-6deg;opacity:0}3%{opacity:.9}12%{translate:220px -46px;rotate:6deg}24%{translate:600px -10px;rotate:-4deg;opacity:.9}25%,100%{translate:600px -10px;opacity:0}}
 
 /* გვერდის გაჩენა */
-#app.entering>:not(nav,.sky-layer,.clouds){animation:screen-in .5s cubic-bezier(.2,.8,.3,1) backwards}
+#app.entering>:not(nav,.sky-layer,.clouds,.holiday){animation:screen-in .5s cubic-bezier(.2,.8,.3,1) backwards}
 #app.entering>.chathead,#app.entering>.appbar{animation-name:drop-in}
 #app.entering>.composer{animation-name:lift-in;animation-delay:.08s}
 @keyframes screen-in{from{opacity:0;translate:0 18px}}
@@ -139,6 +139,21 @@ html.dark .flyer{filter:brightness(.85)}
 html.dark .flake{background:radial-gradient(circle,#fff 45%,rgba(255,255,255,0) 72%)}
 html.dark .flake.star{background:none;color:#E6EBFF;text-shadow:0 0 4px rgba(160,180,255,.6)}
 
+/* საახალწლო გაფორმება: შიგთავსის უკან, მხოლოდ მთავარ გვერდებზე */
+.holiday{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+.holiday img{position:absolute}
+.holiday .tree{left:-14px;bottom:80px;width:170px}
+.holiday .gifts{left:36%;bottom:78px;width:104px}
+.holiday .snowman{right:-10px;bottom:80px;width:140px}
+.holiday .firework{opacity:0;width:150px;animation:boom 7s ease-out infinite backwards}
+.holiday .f1{top:12%;left:4%;animation-delay:.6s}
+.holiday .f2{top:28%;right:2%;width:120px;animation-delay:3s}
+.holiday .f3{top:46%;left:30%;width:170px;animation-delay:5.2s}
+@keyframes boom{0%{opacity:0;scale:.15}8%{opacity:1}28%{opacity:.85;scale:1}46%,100%{opacity:0;scale:1.12;translate:0 14px}}
+#app:not(:has(>nav)) .holiday{display:none}
+html.dark .holiday :is(.tree,.gifts,.snowman){filter:brightness(.8)}
+html.away .holiday *{animation-play-state:paused}
+
 /* ადმინის გადამრთველები */
 html.no-orbs .orb,html.no-clouds .drift,html.no-bubbles .mote,html.no-plane .flyer,html.no-details .dot::after{display:none}
 html.no-clouds .clouds img{animation:none}
@@ -151,5 +166,5 @@ html.still :is(.sky-layer,.burst,.sentplane,.snow){display:none}
 html.away :is(.sky-layer,.snow) *{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .sky-layer,.burst,.sentplane,.snow{display:none}
+  .sky-layer,.burst,.sentplane,.snow,.holiday .firework{display:none}
 }

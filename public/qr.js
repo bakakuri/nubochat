@@ -131,7 +131,7 @@ function qrScreen() {
     qrCanvas(link, t('ჩემი QR კოდი')), el('b', {}, me.name), el('span', {}, `@${me.username}`),
     el('p', {}, t('მეგობარმა ტელეფონის კამერით დაასკანეროს, ან ლინკი გაუგზავნე.')),
     el('p', { className: 'link' }, link),
-    el('button', { type: 'button', className: 'gradient', onclick: share }, t('ლინკის გაზიარება')))));
+    el('button', { type: 'button', className: 'gradient', onclick: share }, t('ლინკის გაზიარება'))), illo('qr', 'center')));
 }
 
 // ლინკიდან შემოსვლა: შესვლამდე ვიმახსოვრებთ, შესვლის შემდეგ ვხსნით საუბარს.

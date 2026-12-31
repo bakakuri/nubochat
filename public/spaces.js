@@ -2,9 +2,9 @@
 // ---- სივრცეები: საჯარო ჯგუფები ----
 const SPACE_KINDS = { travel: 'მოგზაურობა', sport: 'სპორტი', film: 'კინო', study: 'სწავლა', music: 'მუსიკა', games: 'თამაშები', food: 'სამზარეულო', other: 'სხვა' };
 const kindOf = (kind) => (Object.hasOwn(SPACE_KINDS, kind) ? kind : 'other');
-// სურათი: ატვირთული, ან ღრუბელი.
-const coverUrl = (name) => (name ? `/api/spaces/photos/${name}` : '/cloud.webp');
-const spaceTile = (kind, cover) => el('span', { className: `tile k-${kindOf(kind)}${cover ? ' photo' : ' cloudy'}`, 'aria-hidden': 'true' }, el('img', { src: coverUrl(cover), alt: '' }));
+// სურათი: ატვირთული, ან თემის ღრუბლიანი ილუსტრაცია.
+const coverUrl = (name, kind) => (name ? `/api/spaces/photos/${name}` : `/art-${kindOf(kind)}.webp`);
+const spaceTile = (kind, cover) => el('span', { className: `tile k-${kindOf(kind)}${cover ? ' photo' : ' cloudy'}`, 'aria-hidden': 'true' }, el('img', { src: coverUrl(cover, kind), alt: '' }));
 const uploadCover = async (id, blob) => api(`/api/spaces/photo?id=${id}`, { method: 'POST', raw: blob });
 function pickImage(done) {
   const input = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
@@ -26,13 +26,14 @@ function coverEditor(id, cover, tileNode, done) {
 function newSpace() {
   let kind = 'other';
   const name = el('input', { className: 'field', placeholder: t('სივრცის სახელი'), 'aria-label': t('სივრცის სახელი'), maxLength: 40, required: true });
+  let picked = null;
+  const preview = el('img', { src: coverUrl(null, kind), alt: '' });
   const chips = Object.entries(SPACE_KINDS).map(([key, label]) => el('button', { type: 'button', 'aria-pressed': String(key === kind), onclick: () => {
     kind = key;
+    if (!picked) preview.src = coverUrl(null, kind);
     chips.forEach((c, i) => c.setAttribute('aria-pressed', String(Object.keys(SPACE_KINDS)[i] === key)));
   } }, t(label)));
   const submit = el('button', { className: 'gradient', type: 'submit' }, t('სივრცის შექმნა'));
-  let picked = null;
-  const preview = el('img', { src: coverUrl(null), alt: '' });
   const file = pickImage(async (blob) => {
     picked = blob;
     URL.revokeObjectURL(preview.src);
@@ -84,12 +85,12 @@ async function spacesScreen(id) {
     const { spaces } = await api(`/api/spaces?q=${encodeURIComponent(term)}`);
     if (id !== renderId || n !== seq) return;
     if (!spaces.length) {
-      grid.replaceChildren(el('div', { className: 'empty' }, el('p', {}, term ? t('ვერაფერი მოიძებნა') : t('სივრცე ჯერ არ არის.')),
+      grid.replaceChildren(el('div', { className: 'empty' }, illo(term ? 'search' : 'spaces'), el('p', {}, term ? t('ვერაფერი მოიძებნა') : t('სივრცე ჯერ არ არის.')),
         term ? null : el('button', { type: 'button', className: 'primary pill', onclick: newSpace }, t('პირველი სივრცის შექმნა'))));
       return;
     }
     grid.replaceChildren(...spaces.map((s) => el('button', { type: 'button', className: `space k-${kindOf(s.kind)} ${s.cover ? 'photo' : 'cloudy'}`, onclick: () => open(s) },
-      el('img', { className: 'cover', src: coverUrl(s.cover), alt: '' }), el('span', {}, el('b', {}, s.name), el('small', {}, t('წევრები ({n})', { n: s.members }) + (s.joined ? ' ✓' : ''))))));
+      el('img', { className: 'cover', src: coverUrl(s.cover, s.kind), alt: '' }), el('span', {}, el('b', {}, s.name), el('small', {}, t('წევრები ({n})', { n: s.members }) + (s.joined ? ' ✓' : ''))))));
   }
   view = { onGroup: load, refresh: load };
   await load();

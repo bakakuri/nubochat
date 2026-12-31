@@ -33,7 +33,7 @@ function aiScreen() {
     const list = aiHistory.get();
     clear.hidden = !list.length;
     if (!list.length) {
-      box.replaceChildren(el('div', { className: 'empty aihello' }, aiAvatar(), el('h2', {}, t('გამარჯობა! მე Nubo AI ვარ.')),
+      box.replaceChildren(el('div', { className: 'empty aihello' }, illo('ai'), el('h2', {}, t('გამარჯობა! მე Nubo AI ვარ.')),
         el('p', {}, t('შეკითხვები იგზავნება Groq-ის სერვისში (აშშ). პაროლებს და პირად ინფორმაციას ნუ ჩაწერ. პასუხი შეიძლება მცდარი იყოს.')),
         ...['მომეცი საჩუქრის იდეები', 'გადათარგმნე ინგლისურად: დილა მშვიდობისა', 'დამიწერე მისალოცი ტექსტი'].map((q) =>
           el('button', { type: 'button', onclick: () => ask(t(q)) }, t(q)))));

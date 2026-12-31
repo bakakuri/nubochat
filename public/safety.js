@@ -39,7 +39,7 @@ async function blockedScreen(id) {
     if (id !== renderId) return;
     list.replaceChildren(...(users.length ? users.map((u) => person(u, {}, el('button', { type: 'button', className: 'mini', onclick: async () => {
       try { await setBlocked(u, false); await load(); } catch (e) { toast(e.message); }
-    } }, t('განბლოკვა')))) : [el('p', { className: 'nothing' }, t('არავინ გყავს დაბლოკილი.'))]));
+    } }, t('განბლოკვა')))) : [el('div', { className: 'empty' }, illo('blocked'), el('p', {}, t('არავინ გყავს დაბლოკილი.')))]));
   }
   view = { refresh: load };
   await load();

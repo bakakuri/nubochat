@@ -209,10 +209,13 @@ function clouds() {
     ...[1, 2, 3, 4, 5, 6].map((n) => el('img', { src: '/cloud.webp', alt: '', className: `puff${n}` })),
     el('img', { src: '/cloud-bank.webp', alt: '', className: 'bank' }), el('div', { className: 'fade' }));
 }
-const brand = () => el('div', { className: 'brand glass-light' }, el('img', { src: '/icon-192.png', alt: '' }), 'Nubo');
+const brand = () => el('div', { className: 'brand glass-light' }, logo(), 'Nubo');
 const inApp = () => navigator.userAgent.includes('NuboApp');
+// ღრუბლიანი ილუსტრაცია (art-*.webp).
+const illo = (name, extra = '') => el('img', { src: `/art-${name}.webp`, alt: '', className: `illo ${extra}`.trim() });
 // მთავარი გვერდების ჰეადერი: ლოგო და ამ გვერდის ღილაკები.
-const appbar = (...actions) => el('header', { className: 'appbar' }, el('img', { src: '/icon-192.png', alt: '' }), el('b', {}, 'Nubo'), el('span', { className: 'fill' }), ...actions);
+const logo = () => el('span', { className: 'logo' }, el('img', { src: '/icon-192.png', alt: '' }), el('img', { src: '/art-santa-hat.webp', alt: '', className: 'santa' }));
+const appbar = (...actions) => el('header', { className: 'appbar' }, logo(), el('b', {}, 'Nubo'), el('span', { className: 'fill' }), ...actions);
 
 // ---- პირველი გვერდი ----
 function welcomeScreen() {
@@ -392,7 +395,7 @@ async function chatsScreen(id) {
     const shown = chats.filter((c) => (filter === 'unread' ? c.unread : filter === 'groups' ? c.grp : true) && (!term || c.name.toLowerCase().includes(term)));
     const row = (c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return node; };
     list.replaceChildren(...(shown.length ? shown.map(row)
-      : [el('p', { className: 'nothing' }, term ? t('ვერაფერი მოიძებნა') : t(FILTERS.find((f) => f[0] === filter)[2]))]));
+      : [term ? el('div', { className: 'empty' }, illo('search'), el('p', {}, t('ვერაფერი მოიძებნა'))) : el('p', { className: 'nothing' }, t(FILTERS.find((f) => f[0] === filter)[2]))]));
   }
   async function load() {
     const data = await api('/api/chats');
@@ -418,7 +421,7 @@ function userSearch(id, results, row) {
       try {
         const { users } = await api(`/api/users?q=${encodeURIComponent(term)}`);
         if (id !== renderId || n !== seq) return;
-        if (!users.length) return results.replaceChildren(el('div', { className: 'empty' }, term.length < 2 ? t('ჩაწერე მინიმუმ 2 ასო') : t('ვერავინ მოიძებნა')));
+        if (!users.length) return results.replaceChildren(el('div', { className: 'empty' }, term.length < 2 ? null : illo('search'), el('p', {}, term.length < 2 ? t('ჩაწერე მინიმუმ 2 ასო') : t('ვერავინ მოიძებნა'))));
         results.replaceChildren(el('p', { className: 'label' }, t('ნაპოვნი')), ...users.map(row));
       } catch (err) { toast(err.message); }
     }, 250);
@@ -472,7 +475,7 @@ function newGroupScreen(id) {
   paint();
   app.replaceChildren(subhead('#/new', t('ახალი ჯგუფი')),
     el('label', { className: 'groupname' }, tile('users'), el('div', {}, el('span', {}, t('ჯგუფის სახელი')), name)),
-    chips, searchbox(input), el('div', { className: 'scroll' }, results), create);
+    chips, searchbox(input), el('div', { className: 'scroll' }, illo('group', 'small center'), results), create);
   name.focus();
 }
 async function groupInfoScreen(id, groupId) {

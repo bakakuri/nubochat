@@ -286,7 +286,7 @@ async function callsScreen(id) {
   function paint() {
     tabs.forEach((b, i) => { b.classList.toggle('on', (i === 1) === missed); b.setAttribute('aria-pressed', String((i === 1) === missed)); });
     const shown = missed ? calls.filter(isMissed) : calls;
-    if (!shown.length) return list.replaceChildren(el('div', { className: 'empty' }, el('p', {}, missed ? t('გამოტოვებული ზარი არ გაქვს.') : t('ზარი ჯერ არ ყოფილა.'))));
+    if (!shown.length) return list.replaceChildren(el('div', { className: 'empty' }, illo('calls'), el('p', {}, missed ? t('გამოტოვებული ზარი არ გაქვს.') : t('ზარი ჯერ არ ყოფილა.'))));
     list.replaceChildren(...shown.map((c) => {
       const kind = isMissed(c) ? t('გამოტოვებული') : c.out ? t('გამავალი') : t('შემომავალი');
       const day = dayLabel(c.created);

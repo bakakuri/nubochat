@@ -1,2 +1,7 @@
 .env
 node_modules
+data
+*.apk
+android/.gradle
+android/build
+android/app/build

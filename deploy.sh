@@ -39,3 +39,15 @@ else
 fi
 
 docker compose ps
+
+ok=
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  curl -fsS -m 3 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && ok=1 && break
+  sleep 1
+done
+if [ -n "$ok" ]; then
+  echo "Nubo მუშაობს."
+else
+  echo "სერვერი არ პასუხობს. ნახე: docker compose logs web" >&2
+  exit 1
+fi

@@ -7,6 +7,13 @@ const LANGS = {
   de: { locale: 'de-DE', name: 'Deutsch' },
 };
 const DICT = {
+  // დანარჩენი გვერდები
+  'ნაპოვნი': ['Found', 'Найдено', 'Gefunden'],
+  'რამდენიმე მეგობარი ერთ ჩატში': ['Several friends in one chat', 'Несколько друзей в одном чате', 'Mehrere Freunde in einem Chat'],
+  'მაგ. ოჯახი': ['e.g. Family', 'напр. Семья', 'z. B. Familie'],
+  '{name} — ამოშლა': ['Remove {name}', 'Убрать: {name}', '{name} entfernen'],
+  'ჯგუფი': ['Group', 'Группа', 'Gruppe'],
+  '{name} (შენ)': ['{name} (you)', '{name} (вы)', '{name} (du)'],
   // საუბარი
   'დღეს': ['Today', 'Сегодня', 'Heute'],
   'ჯერ წერილი არ არის. მიესალმე!': ['No messages yet. Say hello!', 'Пока нет сообщений. Поздоровайтесь!', 'Noch keine Nachrichten. Sag Hallo!'],

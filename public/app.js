@@ -27,6 +27,14 @@ const ICONS = {
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM12 15a3 3 0 100-6 3 3 0 000 6z',
   next: 'M9 5l7 7-7 7',
   ticks: 'M2 13l4 4 8-9M11 16l1 1 9-10',
+  users: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 6.5M18 14.5a6 6 0 013.5 5.5',
+  check: 'M5 12l5 5 9-10',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
+  download: 'M12 4v11m-5-5l5 5 5-5M5 20h14',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  logout: 'M9 5H5v14h4M15 8l4 4-4 4M19 12H9',
+  globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+  camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
   play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', more: 'M12 5h.01M12 12h.01M12 19h.01',
 };
@@ -72,8 +80,6 @@ function nav(active) {
   return el('nav', {}, item('#/', 'chats', 'chat', t('ჩატები')), soon('grid', t('სივრცეები')), soon('pin', t('რუკა')), soon('phone', t('ზარები')), item('#/profile', 'profile', 'user', t('პროფილი')));
 }
 const back = (to = '#/') => el('button', { type: 'button', className: 'round', 'aria-label': t('უკან'), onclick: () => (location.hash = to) }, icon('back'));
-const userRow = (u, props = {}, ...extra) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { className: 'row', ...(props.onclick ? { type: 'button' } : {}), ...props },
-  avatar(u), el('div', { className: 'mid' }, el('b', {}, u.name), el('div', { className: 'muted' }, `@${u.username}`)), ...extra);
 
 // ---- ქვედა მენიუ ----
 function sheet(actions) {
@@ -362,76 +368,107 @@ function userSearch(id, results, row) {
         const { users } = await api(`/api/users?q=${encodeURIComponent(term)}`);
         if (id !== renderId || n !== seq) return;
         if (!users.length) return results.replaceChildren(el('div', { className: 'empty' }, term.length < 2 ? t('ჩაწერე მინიმუმ 2 ასო') : t('ვერავინ მოიძებნა')));
-        results.replaceChildren(el('div', { className: 'card glass' }, ...users.map(row)));
+        results.replaceChildren(el('p', { className: 'label' }, t('ნაპოვნი')), ...users.map(row));
       } catch (err) { toast(err.message); }
     }, 250);
   } });
 }
+const person = (u, props, right) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { ...(props.onclick ? { type: 'button' } : {}), ...props, className: 'person' },
+  avatar(u), el('div', { className: 'mid' }, el('b', {}, props.name || u.name), el('span', {}, `@${u.username}`)), right);
+const subhead = (to, title) => el('div', { className: 'subhead' }, back(to), el('h1', {}, title));
+const searchbox = (input) => el('div', { className: 'searchbox' }, icon('search'), input);
+const tile = (name) => el('span', { className: 'tile', 'aria-hidden': 'true' }, icon(name));
+
 function searchScreen(id) {
-  const results = el('div');
-  const input = userSearch(id, results, (u) => userRow(u, { href: `#/chat/${u.id}` }));
-  app.replaceChildren(el('div', { className: 'top' }, back(), el('h1', {}, t('ახალი ჩატი'))), input,
-    el('div', { className: 'scroll' }, el('a', { href: '#/newgroup', className: 'primary pill' }, t('ახალი ჯგუფი')), results), nav('chats'));
+  const results = el('div', { className: 'people' });
+  const input = userSearch(id, results, (u) => person(u, { href: `#/chat/${u.id}` }, icon('next')));
+  app.replaceChildren(subhead('#/', t('ახალი ჩატი')), searchbox(input),
+    el('div', { className: 'scroll' }, el('a', { href: '#/newgroup', className: 'newgroup' }, tile('users'),
+      el('div', { className: 'mid' }, el('b', {}, t('ახალი ჯგუფი')), el('span', {}, t('რამდენიმე მეგობარი ერთ ჩატში'))), icon('next')), results));
   input.focus();
 }
 function newGroupScreen(id) {
   const picked = new Map();
-  const results = el('div');
-  const chips = el('div', { className: 'chips' });
-  const paint = () => chips.replaceChildren(...[...picked.values()].map((u) => el('button', { type: 'button', onclick: () => { picked.delete(u.id); paint(); } }, `${u.name} ✕`)));
-  const name = el('input', { className: 'search', placeholder: t('ჯგუფის სახელი'), 'aria-label': t('ჯგუფის სახელი'), maxLength: 40 });
-  const input = userSearch(id, results, (u) => userRow(u, { onclick: () => { picked.set(u.id, u); paint(); } }, el('span', { className: 'add' }, '+')));
-  const create = el('button', { type: 'button', className: 'primary pill', onclick: async () => {
+  const results = el('div', { className: 'people' });
+  const chips = el('div', { className: 'picked' });
+  const name = el('input', { placeholder: t('მაგ. ოჯახი'), 'aria-label': t('ჯგუფის სახელი'), maxLength: 40 });
+  const mark = (row) => {
+    const on = picked.has(Number(row.dataset.id));
+    row.setAttribute('aria-pressed', String(on));
+    row.querySelector('.check').replaceChildren(icon(on ? 'check' : 'plus'));
+  };
+  const flip = (u) => { picked.has(u.id) ? picked.delete(u.id) : picked.set(u.id, u); paint(); };
+  function paint() {
+    chips.hidden = !picked.size;
+    chips.replaceChildren(...[...picked.values()].map((u) => el('button', { type: 'button', 'aria-label': t('{name} — ამოშლა', { name: u.name }), onclick: () => flip(u) },
+      el('span', { className: 'face' }, avatar(u), el('span', { className: 'x' }, icon('close'))), el('small', {}, u.name.split(' ')[0]))));
+    results.querySelectorAll('.person').forEach(mark);
+    create.textContent = picked.size ? `${t('ჯგუფის შექმნა')} · ${picked.size}` : t('ჯგუფის შექმნა');
+  }
+  const input = userSearch(id, results, (u) => {
+    const row = person(u, { onclick: () => flip(u), 'data-id': u.id }, el('span', { className: 'check' }));
+    mark(row);
+    return row;
+  });
+  const create = el('button', { type: 'button', className: 'gradient bottom', onclick: async () => {
     create.disabled = true;
     try {
       const { group } = await api('/api/groups', { method: 'POST', body: { name: name.value, members: [...picked.keys()] } });
       location.hash = `#/group/${group.id}`;
     } catch (e) { toast(e.message); }
     create.disabled = false;
-  } }, t('ჯგუფის შექმნა'));
-  app.replaceChildren(el('div', { className: 'top' }, back('#/new'), el('h1', {}, t('ახალი ჯგუფი'))), name, input, chips,
-    el('div', { className: 'scroll' }, results), create, nav('chats'));
+  } });
+  paint();
+  app.replaceChildren(subhead('#/new', t('ახალი ჯგუფი')),
+    el('label', { className: 'groupname' }, tile('users'), el('div', {}, el('span', {}, t('ჯგუფის სახელი')), name)),
+    chips, searchbox(input), el('div', { className: 'scroll' }, results), create);
   name.focus();
 }
 async function groupInfoScreen(id, groupId) {
   const body = el('div', { className: 'scroll' });
-  const title = el('h1', {});
-  app.replaceChildren(el('div', { className: 'top' }, back(`#/group/${groupId}`), title), body, nav('chats'));
+  const leave = el('button', { type: 'button', className: 'leave', onclick: () => sheet([[t('ჯგუფიდან გასვლა'), () => remove(me.id), true]]) }, t('ჯგუფიდან გასვლა'));
+  app.replaceChildren(subhead(`#/group/${groupId}`, t('ჯგუფი')), body, leave);
   let search = null;
+  async function remove(user) {
+    try {
+      await api('/api/group/remove', { method: 'POST', body: { group: groupId, user } });
+      if (user === me.id) location.hash = '#/'; else await load();
+    } catch (e) { toast(e.message); }
+  }
   async function load() {
     const { group, members } = await api(`/api/group?id=${groupId}`);
     if (id !== renderId) return;
     const owner = group.owner === me.id;
-    const remove = async (user) => {
-      try {
-        await api('/api/group/remove', { method: 'POST', body: { group: groupId, user } });
-        if (user === me.id) location.hash = '#/'; else await load();
-      } catch (e) { toast(e.message); }
-    };
-    title.textContent = group.name;
     if (owner && !search) {
-      const results = el('div');
-      const input = userSearch(id, results, (u) => userRow(u, { onclick: async () => {
+      const results = el('div', { className: 'people' });
+      const input = userSearch(id, results, (u) => person(u, { onclick: async () => {
         try {
           await api('/api/group/add', { method: 'POST', body: { group: groupId, user: u.id } });
           input.value = '';
           results.replaceChildren();
           await load();
         } catch (e) { toast(e.message); }
-      } }, el('span', { className: 'add' }, '+')));
-      search = el('div', {}, el('p', { className: 'section' }, t('წევრის დამატება')), input, results);
+      } }, el('span', { className: 'check' }, icon('plus'))));
+      const panel = el('div', { hidden: true }, searchbox(input), results);
+      const add = el('button', { type: 'button', className: 'gradient', 'aria-expanded': 'false', onclick: () => {
+        panel.hidden = !panel.hidden;
+        add.setAttribute('aria-expanded', String(!panel.hidden));
+        if (!panel.hidden) input.focus();
+      } }, t('წევრის დამატება'));
+      search = el('div', { className: 'adding' }, add, panel);
     }
+    const others = members.filter((u) => u.id !== me.id).slice(0, 2);
     body.replaceChildren(
-      el('p', { className: 'section' }, t('წევრები ({n})', { n: members.length })),
-      el('div', { className: 'card glass' }, ...members.map((u) => userRow(u, {},
-        u.id === group.owner ? el('span', { className: 'muted' }, t('შემქმნელი')) : null,
-        owner && u.id !== me.id ? el('button', { type: 'button', className: 'mini', onclick: () => sheet([[t('{name} — ჯგუფიდან წაშლა', { name: u.name }), () => remove(u.id), true]]) }, t('წაშლა')) : null))),
+      el('div', { className: 'grouphead' }, face({ id: groupId, name: group.name, grp: true, faces: others }), el('h2', {}, group.name), el('p', {}, t('წევრები ({n})', { n: members.length }))),
       search || el('span'),
-      el('button', { type: 'button', className: 'primary ghost pill', onclick: () => sheet([[t('ჯგუფიდან გასვლა'), () => remove(me.id), true]]) }, t('ჯგუფიდან გასვლა')));
+      el('div', { className: 'people' }, ...members.map((u) => person(u, u.id === me.id ? { name: t('{name} (შენ)', { name: u.name }) } : {},
+        u.id === group.owner ? el('span', { className: 'owner' }, t('შემქმნელი'))
+          : owner ? el('button', { type: 'button', className: 'mini', onclick: () => sheet([[t('{name} — ჯგუფიდან წაშლა', { name: u.name }), () => remove(u.id), true]]) }, t('წაშლა')) : null))));
   }
   view = { onGroup: (g) => (g.id === groupId ? load() : null), refresh: load };
   await load();
 }
+
 
 // ---- საუბარი ----
 async function shrink(file, max = 1600) {
@@ -737,20 +774,22 @@ function profileScreen() {
     try { await setAvatar({ url: '/api/avatar', raw: await shrink(f, 512) }); }
     catch (e) { toast(e.message); }
   } });
+  const setting = (ic, label, props = {}, extra) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { ...(props.onclick ? { type: 'button' } : {}), ...props, className: `setting ${props.className || ''}` },
+    tile(ic), el('span', { className: 'name' }, label), extra === undefined ? icon('next') : extra);
+  const changePhoto = () => (me.avatar ? sheet([[t('ფოტოს შეცვლა'), () => file.click()], [t('ფოტოს წაშლა'), () => setAvatar({ url: '/api/avatar/remove' }), true]]) : file.click());
+  const logout = async () => { try { await api('/api/logout', { method: 'POST' }); signedOut(); } catch (e) { toast(e.message); } };
   app.replaceChildren(el('div', { className: 'top' }, el('h1', {}, t('პროფილი'))), el('div', { className: 'scroll' }, el('div', { className: 'profile' },
-    face, el('h2', {}, me.name), el('p', { className: 'muted' }, `@${me.username}`),
-    el('p', { className: 'muted' }, t('მეგობარი ამ სახელით გიპოვის')),
+    el('div', { className: 'me' },
+      el('div', { className: 'ring' }, face, el('button', { type: 'button', className: 'camera', 'aria-label': me.avatar ? t('ფოტოს შეცვლა') : t('პროფილის ფოტოს დამატება'), onclick: changePhoto }, icon('camera'))),
+      el('h2', {}, me.name), el('p', {}, `@${me.username}`), el('small', {}, t('მეგობარი ამ სახელით გიპოვის'))),
     file,
-    el('button', { type: 'button', className: 'primary ghost', onclick: () => file.click() }, me.avatar ? t('ფოტოს შეცვლა') : t('პროფილის ფოტოს დამატება')),
-    me.avatar ? el('button', { type: 'button', className: 'primary ghost', onclick: () => setAvatar({ url: '/api/avatar/remove' }) }, t('ფოტოს წაშლა')) : null,
-    inApp() ? null : el('a', { className: 'primary', href: APK }, t('Android აპის ჩამოტვირთვა')),
     me.hasCode ? null : el('p', { className: 'warn' }, t('აღდგენის კოდი ჯერ არ გაქვს. აიღე, რომ პაროლი არ დაგეკარგოს.')),
-    el('button', { type: 'button', className: 'primary ghost', onclick: askCode }, me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება')),
-    el('button', { type: 'button', className: 'primary ghost', onclick: async () => {
-      try { await api('/api/logout', { method: 'POST' }); signedOut(); } catch (e) { toast(e.message); }
-    } }, t('გასვლა')),
-    el('p', { className: 'section' }, t('ენა')), langSwitch(profileScreen),
-    el('a', { className: 'legal', href: '#/privacy' }, t('კონფიდენციალურობა')))), nav('profile'));
+    el('div', { className: 'settings' },
+      setting('globe', t('ენა'), {}, langSwitch(profileScreen)),
+      setting('lock', me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება'), { onclick: askCode }),
+      inApp() ? null : setting('download', t('Android აპის ჩამოტვირთვა'), { href: APK }),
+      setting('shield', t('კონფიდენციალურობა'), { href: '#/privacy' })),
+    el('div', { className: 'settings' }, setting('logout', t('გასვლა'), { onclick: logout, className: 'out' }, null)))), nav('profile'));
 }
 
 // ---- მარშრუტი და სესია ----
@@ -760,7 +799,7 @@ async function render() {
   view = {};
   document.querySelector('.shade')?.remove();
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile'].includes(location.hash) || /^#\/(chat|group)\/\d+$/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   if (!me) {

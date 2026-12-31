@@ -36,14 +36,6 @@ const ICONS = {
   logout: 'M9 5H5v14h4M15 8l4 4-4 4M19 12H9',
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z',
-  k_travel: 'M3 11l18-7-7 18-3-7z',
-  k_sport: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8l4 3-1.5 4.5h-5L8 11zM12 3v5M16 11l4.5-1.5M14.5 15.5l2.5 4M9.5 15.5L7 19.5M8 11L3.5 9.5',
-  k_film: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4',
-  k_study: 'M4 5a3 3 0 013-1h5v16H7a3 3 0 00-3 1zM20 5a3 3 0 00-3-1h-5v16h5a3 3 0 013 1z',
-  k_music: 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z',
-  k_games: 'M7 8h10a5 5 0 015 5v1a4 4 0 01-7 2.5h-6A4 4 0 012 14v-1a5 5 0 015-5zM7 11v4M5 13h4M16 12h.01M18 14h.01',
-  k_food: 'M7 3v7a2 2 0 002 2v9M5 3v6M9 3v6M17 3c-2 1-3 4-3 8h3v10',
-  k_other: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   video: 'M3 7a2 2 0 012-2h9a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2zM16 10l5-3v10l-5-3',
   hangup: 'M3 15c0-3 4-5 9-5s9 2 9 5l-2 2-4-1.5V13a14 14 0 00-6 0v2.5L5 17z',
   flip: 'M4 9a8 8 0 0114-3l2 2M20 4v4h-4M20 15a8 8 0 01-14 3l-2-2M4 20v-4h4',
@@ -353,7 +345,7 @@ function when(ts) {
   const d = new Date(ts);
   return days < 7 ? t(WEEKDAYS[d.getDay()]) : `${two(d.getDate())}.${two(d.getMonth() + 1)}`;
 }
-const face = (c) => (c.space ? spaceTile(c.space) : c.grp && c.faces?.length > 1 ? el('div', { className: 'pair' }, avatar(c.faces[0]), avatar(c.faces[1])) : avatar(c));
+const face = (c) => (c.space ? spaceTile(c.space, c.cover) : c.grp && c.faces?.length > 1 ? el('div', { className: 'pair' }, avatar(c.faces[0]), avatar(c.faces[1])) : avatar(c));
 function chatRow(c) {
   const who = c.sender === me.id ? t('შენ: ') : c.grp && c.sender ? `${c.sender_name}: ` : '';
   const mark = c.deleted ? null : c.voice ? 'mic' : c.photo ? 'photo' : c.file ? 'clip' : null;
@@ -531,7 +523,7 @@ async function groupInfoScreen(id, groupId) {
     }
     const others = members.filter((u) => u.id !== me.id).slice(0, 2);
     body.replaceChildren(
-      el('div', { className: 'grouphead' }, face({ id: groupId, name: group.name, grp: true, space: group.space, faces: others }), el('h2', {}, group.name), el('p', {}, t('წევრები ({n})', { n: members.length }))),
+      el('div', { className: 'grouphead' }, owner && group.space ? coverEditor(groupId, group.cover, face({ grp: true, space: group.space, cover: group.cover }), () => load()) : face({ id: groupId, name: group.name, grp: true, space: group.space, cover: group.cover, faces: others }), el('h2', {}, group.name), el('p', {}, t('წევრები ({n})', { n: members.length }))),
       search || el('span'),
       el('div', { className: 'people' }, ...members.map((u) => person(u, u.id === me.id ? { name: t('{name} (შენ)', { name: u.name }) } : {},
         u.id === group.owner ? el('span', { className: 'owner' }, t('შემქმნელი'))
@@ -936,7 +928,7 @@ async function chatScreen(id, peerId, isGroup) {
     if (isGroup) {
       for (const u of data.members) people.set(u.id, u);
       moderator = !!data.group.space && data.group.owner === me.id;
-      pic.replaceChildren(face({ id: peerId, name: data.group.name, grp: true, space: data.group.space, faces: data.members.filter((u) => u.id !== me.id).slice(0, 2) }));
+      pic.replaceChildren(face({ id: peerId, name: data.group.name, grp: true, space: data.group.space, cover: data.group.cover, faces: data.members.filter((u) => u.id !== me.id).slice(0, 2) }));
       title.textContent = data.group.name;
       plain = t('წევრები: {n} · ინფორმაცია', { n: data.members.length });
     } else {

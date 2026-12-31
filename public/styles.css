@@ -25,16 +25,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .c0{background:#B4376B}.c1{background:#1F6FB2}.c2{background:#0B7A55}.c3{background:#9A5B12}.c4{background:#5443D6}
 .empty{text-align:center;padding:32px 28px;color:#55566E}
 .empty img{width:240px;max-width:75%;margin-bottom:12px}
-.chathead{display:flex;align-items:center;gap:10px;margin:12px 10px 4px;padding:8px;border-radius:30px}
-.chathead .av,.av.small{width:42px;height:42px;font-size:17px}
-.msgs{display:flex;flex-direction:column;gap:8px;padding:10px 14px}
-.bubble{max-width:80%;align-self:flex-start;padding:9px 14px;border-radius:20px 20px 20px 6px;background:rgba(255,255,255,.88);white-space:pre-wrap;overflow-wrap:anywhere}
-.bubble.me{align-self:flex-end;border-radius:20px 20px 6px 20px;background:#5443D6;color:#fff}
-.bubble img{display:block;max-width:100%;width:260px;border-radius:12px;margin:2px 0}
-.time{font-size:11px;text-align:right;opacity:.85}
-.older{align-self:center;padding:6px 16px;border-radius:16px;background:#fff;font-size:13px;font-weight:600}
-.composer{display:flex;align-items:center;gap:6px;margin:4px 10px calc(10px + env(safe-area-inset-bottom));padding:6px;border-radius:30px}
-.composer input{flex:1;min-width:0;height:44px;border:0;outline:0;background:transparent;padding:0 6px}
+.av.small{width:42px;height:42px;font-size:17px}
 .search{margin:8px 16px;height:50px;padding:0 18px;border-radius:25px;border:1px solid #fff;background:rgba(255,255,255,.85);outline-color:#5443D6}
 .tabs{display:flex;gap:4px;padding:4px;margin:16px 0;border-radius:24px}
 .tabs button{flex:1;height:40px;border-radius:20px;font-weight:600}
@@ -54,20 +45,11 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .av img{width:100%;height:100%;object-fit:cover}
 .who{font-size:12px;font-weight:700}
 .t0{color:#B4376B}.t1{color:#1F6FB2}.t2{color:#0B7A55}.t3{color:#9A5B12}.t4{color:#5443D6}
-.time{display:flex;justify-content:flex-end;align-items:center;gap:4px}
-.more{width:28px;height:24px;margin-right:-8px;display:flex;align-items:center;justify-content:center;color:inherit}
-.more svg{width:16px;height:16px;stroke-width:3}
 .gone{opacity:.7}
-.voice{display:flex;align-items:center;gap:10px;font-size:13px}
-.voice .play{width:40px;height:40px;flex:none;border-radius:20px;display:flex;align-items:center;justify-content:center;background:#5443D6;color:#fff}
-.bubble.me .voice .play{background:#fff;color:#5443D6}
-.voice progress{display:block;width:150px;max-width:100%;height:4px;accent-color:currentColor}
 .shade{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;background:rgba(22,22,40,.4);z-index:4}
 .sheet{width:100%;max-width:480px;padding:10px 10px calc(14px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:#fff}
 .sheet button{display:block;width:100%;min-height:50px;font-weight:600}
 .danger{color:#B11E34}
-.composer .rectime{flex:1;text-align:center;font-weight:600;color:#B11E34;font-size:13px}
-.editbar{display:flex;justify-content:space-between;align-items:center;margin:0 16px;padding:6px 8px 6px 16px;border-radius:18px;font-size:13px;font-weight:600;color:#5443D6}
 .mini{flex:none;padding:6px 12px;border-radius:14px;background:#fff;color:#B11E34;font-size:13px;font-weight:600}
 .pill{width:calc(100% - 32px);margin:8px 16px;flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px}
@@ -184,3 +166,60 @@ nav svg{flex:none}
 @media (max-width:359px){nav .on{padding:0 12px}}
 .nothing{padding:28px 20px;text-align:center;color:#55566E}
 .empty .primary.pill{display:inline-block;width:auto;padding:0 28px;margin-top:14px}
+/* საუბარი */
+.chathead{display:flex;align-items:center;gap:10px;flex:none;margin:calc(14px + env(safe-area-inset-top)) 12px 0;padding:8px;border-radius:26px;background:rgba(255,255,255,.86);border:1px solid #fff;box-shadow:0 10px 28px rgba(80,70,180,.14)}
+.chathead .round{border-radius:16px;background:#F1EFFF;border:0}
+.chathead .av{width:44px;height:44px;border-radius:15px;font-size:17px}
+.chathead .pair,.chathead .pair .av{position:relative}
+.chathead .pair{width:44px;height:44px}
+.chathead .pair .av{position:absolute;width:30px;height:30px;border-radius:15px;font-size:13px}
+.whois{display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:44px;color:#15142B}
+.whois div{flex:1;min-width:0}
+.whois b,.whois .muted{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.whois b{font-size:16px}
+.whois .muted{font-size:12px}
+.whois svg{margin-right:8px;color:#55566E}
+.empty.hi{padding-top:12vh}
+.msgs{display:flex;flex-direction:column;justify-content:flex-end;gap:8px;min-height:100%;padding:12px 14px 6px}
+.day{align-self:center;padding:4px 14px;border-radius:12px;background:rgba(255,255,255,.82);font-size:12px;font-weight:600;color:#45436A}
+.older{align-self:center;padding:6px 16px;border-radius:16px;background:#fff;font-size:13px;font-weight:600}
+.bubble{max-width:80%;align-self:flex-start;flex:none;padding:9px 14px 7px;border-radius:22px 22px 22px 8px;background:rgba(255,255,255,.93);border:1px solid #fff;box-shadow:0 8px 20px rgba(80,70,180,.10);white-space:pre-wrap;overflow-wrap:anywhere}
+.bubble.me{align-self:flex-end;border:0;border-radius:22px 22px 8px 22px;background:linear-gradient(135deg,#6D4AFF,#0B7FA8);box-shadow:0 10px 22px rgba(86,66,220,.26);color:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.bubble.media{padding:6px 6px 7px}
+.bubble img{display:block;max-width:100%;width:260px;border-radius:16px}
+.from{display:flex;align-items:flex-end;gap:8px;flex:none}
+.from>.av{width:30px;height:30px;border-radius:11px;font-size:13px}
+.from>.bubble{min-width:0}
+.time{display:flex;justify-content:flex-end;align-items:center;gap:4px;font-size:11px;color:#62637A}
+.bubble.me .time{color:rgba(255,255,255,.9)}
+.read{display:flex}
+.read svg{width:14px;height:14px}
+/* მენიუს ღილაკი კლავიატურისა და ეკრანის წამკითხველისთვის რჩება */
+.more{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;color:inherit}
+.more:focus-visible{position:static;width:28px;height:24px;opacity:1}
+.more svg{width:16px;height:16px;stroke-width:3}
+.voice{display:flex;align-items:center;gap:10px;font-size:12px}
+.voice .play{width:40px;height:40px;flex:none;border-radius:20px;display:flex;align-items:center;justify-content:center;background:#5443D6;color:#fff}
+.bubble.me .voice .play{background:#fff;color:#5443D6}
+.voice>span:last-child{flex:none}
+.wave{display:flex;align-items:center;gap:2px;height:28px;min-width:0;overflow:hidden;color:#5443D6}
+.wave i{width:3px;flex:none;border-radius:2px;background:currentColor;opacity:.75}
+.wave.started i{opacity:.35}
+.wave.started i.on{opacity:1}
+.bubble.me .wave{color:#fff}
+.wave .h0{height:8px}.wave .h1{height:12px}.wave .h2{height:16px}.wave .h3{height:20px}.wave .h4{height:24px}.wave .h5{height:10px}
+.composer{display:flex;align-items:center;gap:8px;flex:none;margin:8px 12px calc(14px + env(safe-area-inset-bottom));padding:7px;border-radius:30px;background:rgba(255,255,255,.92);border:1px solid #fff;box-shadow:0 10px 28px rgba(80,70,180,.18)}
+.composer input{flex:1;min-width:0;height:46px;border:0;outline:0;background:transparent;padding:0 6px}
+.composer:focus-within{border-color:#8E7BFF}
+.composer .round{width:46px;height:46px;border-radius:23px;border:0;background:#F1EFFF;color:#5443D6}
+.composer .round.accent{background:linear-gradient(135deg,#6D4AFF,#0B7FA8);color:#fff}
+.recmid{display:flex;flex:1;min-width:0;align-items:center;justify-content:center;gap:8px}
+.recmid .wave{color:#E0334C}
+.recmid .wave i{animation:beat .9s ease-in-out infinite alternate}
+.recmid .wave i:nth-child(3n){animation-delay:.3s}
+.recmid .wave i:nth-child(3n+1){animation-delay:.6s}
+.rectime{font-weight:700;color:#B11E34;font-size:13px;text-align:center}
+@keyframes beat{to{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.recmid .wave i{animation:none}}
+@media (max-width:359px){.recmid .wave{display:none}.wave i:nth-child(n+17){display:none}}
+.editbar{display:flex;justify-content:space-between;align-items:center;flex:none;margin:0 16px;padding:6px 8px 6px 16px;border-radius:18px;background:rgba(255,255,255,.92);font-size:13px;font-weight:600;color:#5443D6}

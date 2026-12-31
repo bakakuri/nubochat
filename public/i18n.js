@@ -7,6 +7,11 @@ const LANGS = {
   de: { locale: 'de-DE', name: 'Deutsch' },
 };
 const DICT = {
+  // საუბარი
+  'დღეს': ['Today', 'Сегодня', 'Heute'],
+  'ჯერ წერილი არ არის. მიესალმე!': ['No messages yet. Say hello!', 'Пока нет сообщений. Поздоровайтесь!', 'Noch keine Nachrichten. Sag Hallo!'],
+  'კოპირება': ['Copy', 'Копировать', 'Kopieren'],
+  'ვერ დაკოპირდა': ['Could not copy', 'Не удалось скопировать', 'Kopieren fehlgeschlagen'],
   // ჩატების სია
   'კვი': ['Sun', 'Вс', 'So'],
   'ორშ': ['Mon', 'Пн', 'Mo'],

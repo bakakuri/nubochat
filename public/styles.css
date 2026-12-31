@@ -509,3 +509,29 @@ html.dark .mapview{background:#1A1A2A}
 html.dark .switch[aria-checked=false]{background:#4A4A66}
 html.dark .dot{border-color:#202034}
 html.dark .toast{background:#ECECF8;color:#15142B}
+
+/* ---- ადმინ პანელი ---- */
+.adminbody{display:flex;flex-direction:column;gap:10px;padding:12px 14px 24px}
+.adminbody .searchbox{margin:0}
+.adminbody .people{padding:0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat,.report{border-radius:24px;background:rgba(255,255,255,.86);border:1px solid #fff;box-shadow:0 8px 22px rgba(80,70,180,.10)}
+.stat{display:flex;flex-direction:column;gap:2px;min-width:0;padding:14px 16px}
+.stat b{font-size:26px;line-height:1.2;color:#4B35D6;overflow-wrap:anywhere}
+.stat span{font-size:12px;font-weight:600;color:#55566E}
+.stat.live b{color:#0F7A48}.stat.alarm b{color:#B11E34}
+.report{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
+.rhead{display:flex;justify-content:space-between;gap:10px}
+.rhead small{color:#55566E}
+.report p{font-size:13px;overflow-wrap:anywhere}
+.report blockquote{margin:0;padding:8px 12px;border-left:3px solid #7C5CFF;border-radius:12px;background:#F1EFFF;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.abtn{flex:1 1 auto;min-height:40px;padding:0 14px;border-radius:20px;background:#EEEBFF;color:#4B35D6;font-size:13px;font-weight:700}
+.abtn.danger{background:#FDECEF;color:#B11E34}
+.owner.off{background:#FDECEF;color:#B11E34}
+.livedot{flex:none;width:10px;height:10px;border-radius:5px;background:#17B26A}
+html.dark :is(.stat,.report){background:rgba(32,32,52,.95);border-color:rgba(255,255,255,.08);box-shadow:none;color:#ECECF8}
+html.dark :is(.stat span,.rhead small){color:#A9ABC8}
+html.dark .stat b{color:#C5BBFF}html.dark .stat.live b{color:#4ADE97}html.dark .stat.alarm b{color:#FF8A99}
+html.dark .report blockquote,html.dark .abtn{background:#2E2C55;color:#ECECF8}
+html.dark .abtn.danger,html.dark .owner.off{background:#43202B;color:#FF8A99}

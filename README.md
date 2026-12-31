@@ -25,6 +25,10 @@ Nubo — https://nubochat.online
 
 `./admin.sh` (სია), `./admin.sh ban <მომხმარებელი>`, `./admin.sh unban <მომხმარებელი>`, `./admin.sh done <ნომერი>`, `./admin.sh stats`.
 
+## ადმინ პანელი
+
+`./admin.sh admin <მომხმარებელი>` — ამ ანგარიშს პროფილში უჩნდება „ადმინ პანელი“ (მოხსნა: `./admin.sh unadmin <მომხმარებელი>`). პირადი წერილები პანელში არ ჩანს, მხოლოდ საჩივარში მითითებული ტექსტი.
+
 ## Nubo AI
 
 უფასო გასაღები: https://console.groq.com/keys — მერე სერვერზე `./ai-key.sh`. გასაღების გარეშე AI არ ჩანს.

@@ -44,5 +44,5 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, r
     return send(res, 200, {}, { 'Set-Cookie': cookie(req, '', 0) });
   }
 
-  return { handle };
+  return { handle, erase };
 };

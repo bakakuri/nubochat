@@ -1,0 +1,100 @@
+'use strict';
+// ---- ადმინ პანელი (ჩანს მხოლოდ ადმინისთვის; ყველა შემოწმება სერვერზეა) ----
+let adminTab = 'stats';
+
+async function adminScreen(id) {
+  const body = el('div', { className: 'adminbody' });
+  const TABS = [['stats', 'მიმოხილვა'], ['reports', 'საჩივრები'], ['users', 'მომხმარებლები']];
+  const tabs = TABS.map(([key, label]) => el('button', { type: 'button', onclick: () => { adminTab = key; show().catch((e) => toast(e.message)); } }, t(label)));
+  app.replaceChildren(subhead('#/profile', t('ადმინ პანელი')), el('div', { className: 'segments', role: 'group' }, ...tabs), el('div', { className: 'scroll' }, body));
+  const paintTabs = () => tabs.forEach((tab, i) => { const on = TABS[i][0] === adminTab; tab.className = on ? 'on' : ''; tab.setAttribute('aria-pressed', String(on)); });
+
+  const act = async (url, options) => { await api(url, { method: 'POST', body: options }); await show(); };
+  const button = (label, run, danger) => el('button', { type: 'button', className: danger ? 'abtn danger' : 'abtn', onclick: () => Promise.resolve(run()).catch((e) => toast(e.message)) }, t(label));
+  const confirmBan = (u) => sheet([[t('დაბლოკვა'), () => act('/api/admin/ban', { user: u.id, on: true }).catch((e) => toast(e.message)), true]],
+    t('@{user} ვეღარ შემოვა, სანამ არ განბლოკავ.', { user: u.username }));
+
+  async function stats() {
+    const s = await api('/api/admin/stats');
+    const card = (value, label, tone) => el('div', { className: `stat ${tone || ''}` }, el('b', {}, String(value)), el('span', {}, t(label)));
+    return [el('div', { className: 'stats' },
+      card(s.users, 'მომხმარებელი'), card(s.online, 'ონლაინ ეხლა', 'live'), card(s.newWeek, 'ახალი 7 დღეში'), card(s.reports, 'ღია საჩივარი', s.reports ? 'alarm' : ''),
+      card(s.today, 'წერილი 24 საათში'), card(s.messages, 'სულ წერილი'), card(s.groups, 'ჯგუფები'), card(s.spaces, 'სივრცეები'),
+      card(s.banned, 'დაბლოკილი'), card(s.files ? sizeLabel(s.files) : '0', 'ფაილები'), s.free === null ? null : card(`${(s.free / 1073741824).toFixed(1)} GB`, 'თავისუფალი ადგილი', s.free < 2147483648 ? 'alarm' : ''))];
+  }
+  async function reports() {
+    const { reports: list } = await api('/api/admin/reports');
+    if (!list.length) return [el('p', { className: 'nothing' }, t('ახალი საჩივარი არ არის.'))];
+    return list.map((r) => {
+      const u = { id: r.target, username: r.username };
+      return el('div', { className: 'report' },
+        el('div', { className: 'rhead' }, el('b', {}, t((REPORT_REASONS.find((x) => x[0] === r.reason) || REPORT_REASONS[3])[1])), el('small', {}, when(r.created))),
+        el('p', {}, `@${r.reporter} → @${r.username} (${r.name})`),
+        r.body ? el('blockquote', {}, r.body) : null,
+        el('div', { className: 'actions' },
+          button('დახურვა', () => act('/api/admin/report', { id: r.id })),
+          r.hasMessage ? button('წერილის წაშლა', () => act('/api/admin/report', { id: r.id, remove: true }), true) : null,
+          r.admin || r.banned ? null : button('დაბლოკვა', () => confirmBan(u), true)));
+    });
+  }
+
+  const results = el('div', { className: 'people' });
+  let term = '';
+  let timer = 0;
+  let seq = 0;
+  const search = el('input', { className: 'search', type: 'search', placeholder: t('მოძებნე სახელით'), 'aria-label': t('მოძებნე სახელით'), oninput: () => {
+    term = search.value.trim();
+    clearTimeout(timer);
+    timer = setTimeout(() => loadUsers().catch((e) => toast(e.message)), 250);
+  } });
+  function userActions(u) {
+    sheet([
+      u.banned ? [t('განბლოკვა'), () => act('/api/admin/ban', { user: u.id, on: false }).catch((e) => toast(e.message))]
+        : [t('დაბლოკვა'), () => confirmBan(u), true],
+      [t('ანგარიშის წაშლა'), () => eraseUser(u), true],
+    ], `${u.name} · @${u.username}`);
+  }
+  function eraseUser(u) {
+    const password = passwordField('პაროლი', 'პაროლი', 'current-password');
+    const error = el('div', { className: 'error', role: 'alert' });
+    const submit = el('button', { className: 'gradient danger-fill', type: 'submit' }, t('სამუდამოდ წაშლა'));
+    const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) shade.remove(); } },
+      el('form', { className: 'sheet glass', onsubmit: async (e) => {
+        e.preventDefault();
+        submit.disabled = true;
+        error.textContent = '';
+        try {
+          await api('/api/admin/delete', { method: 'POST', body: { user: u.id, password: password.input.value } });
+          shade.remove();
+          toast(t('ანგარიში წაიშალა'));
+          await show();
+        } catch (err) { error.textContent = err.message; submit.disabled = false; }
+      } }, el('p', { className: 'ask' }, t('@{user} სამუდამოდ წაიშლება წერილებთან ერთად. ჩაწერე შენი პაროლი.', { user: u.username })),
+        password.box, error, submit, el('button', { type: 'button', onclick: () => shade.remove() }, t('გაუქმება'))));
+    document.body.append(shade);
+    password.input.focus();
+  }
+  async function loadUsers() {
+    const mine = ++seq;
+    const { users } = await api(`/api/admin/users?q=${encodeURIComponent(term)}`);
+    if (mine !== seq || id !== renderId) return;
+    results.replaceChildren(...(users.length ? users.map((u) => person(u, {},
+      u.online ? el('i', { className: 'livedot', role: 'img', 'aria-label': t('ონლაინ') }) : null,
+      u.admin ? el('span', { className: 'owner' }, t('ადმინი')) : u.banned ? el('span', { className: 'owner off' }, t('დაბლოკილი')) : null,
+      u.admin ? null : el('button', { type: 'button', className: 'callmini', 'aria-label': `${u.name} — ${t('მენიუ')}`, onclick: () => userActions(u) }, icon('more'))))
+      : [el('p', { className: 'nothing' }, t('ვერაფერი მოიძებნა'))]));
+  }
+
+  async function show() {
+    paintTabs();
+    const tab = adminTab;
+    if (tab === 'users') {
+      body.replaceChildren(searchbox(search), results);
+      return loadUsers();
+    }
+    const nodes = await (tab === 'stats' ? stats() : reports());
+    if (id === renderId && tab === adminTab) body.replaceChildren(...nodes);
+  }
+  view = { refresh: show };
+  await show();
+}

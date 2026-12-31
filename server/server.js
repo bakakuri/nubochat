@@ -14,6 +14,7 @@ const safetyModule = require('./safety');
 const accountModule = require('./account');
 const sosModule = require('./sos');
 const extrasModule = require('./extras');
+const panelModule = require('./panel');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
@@ -79,7 +80,7 @@ CREATE INDEX IF NOT EXISTS msg_voice ON messages(voice);
 if (!q('PRAGMA table_info(rooms)').all().some((c) => c.name === 'space')) db.exec('ALTER TABLE rooms ADD COLUMN space TEXT');
 db.exec('CREATE TABLE IF NOT EXISTS bans(room_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(room_id, user_id))');
 // deleted: წაშლილი ანგარიში (ცარიელი რიგი); banned: ადმინისტრატორის დაბლოკილი.
-for (const column of ['deleted', 'banned']) {
+for (const column of ['deleted', 'banned', 'admin']) {
   if (!q('PRAGMA table_info(users)').all().some((c) => c.name === column)) db.exec(`ALTER TABLE users ADD COLUMN ${column} INTEGER`);
 }
 const scrypt = promisify(crypto.scrypt);
@@ -151,7 +152,7 @@ function cookie(req, value, maxAge) {
 function currentUser(req) {
   const t = cookieToken(req);
   if (!t) return null;
-  return q(`SELECT u.id, u.username, u.name, u.avatar, u.recovery IS NOT NULL AS hasCode FROM sessions s JOIN users u ON u.id = s.user_id
+  return q(`SELECT u.id, u.username, u.name, u.avatar, u.recovery IS NOT NULL AS hasCode, u.admin IS NOT NULL AS admin FROM sessions s JOIN users u ON u.id = s.user_id
             WHERE s.token = ? AND s.expires > ? AND u.banned IS NULL AND u.deleted IS NULL`).get(sha(t), Date.now()) || null;
 }
 function startSession(req, res, user, extra = {}) {
@@ -293,6 +294,17 @@ function sendFile(req, res, file, extra = {}) {
   return fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
 }
 
+// წერილის წაშლა ყველასთვის (ავტორი, სივრცის მოდერატორი ან ადმინი).
+function wipeMessage(msg) {
+  // file_size რჩება: დღიური ლიმიტი წაშლით არ უნდა განულდეს.
+  q("UPDATE messages SET body = '', photo = NULL, voice = NULL, dur = NULL, file = NULL, file_name = NULL, reply_to = NULL, deleted = ? WHERE id = ?").run(Date.now(), msg.id);
+  q('DELETE FROM reactions WHERE message_id = ?').run(msg.id);
+  removeFile(msg.photo);
+  removeFile(msg.voice);
+  extras.removeAttachment(msg.file);
+  broadcast('update', getMessage(msg.id));
+}
+
 // ---- ჯგუფები ----
 function addMember(roomId, userId, history = false) {
   const last = q('SELECT COALESCE(MAX(id), 0) AS id FROM messages').get().id;
@@ -350,7 +362,7 @@ async function api(req, res, url) {
     const hash = await scrypt(String(b.password || '').slice(0, 100), u ? u.salt : 'nubo', 64);
     if (!u || !crypto.timingSafeEqual(hash, u.hash)) throw new Fail(401, 'სახელი ან პაროლი არასწორია');
     if (u.banned) throw new Fail(403, 'ანგარიში დაბლოკილია');
-    return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar, hasCode: u.recovery ? 1 : 0 });
+    return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar, hasCode: u.recovery ? 1 : 0, admin: u.admin ? 1 : 0 });
   }
 
   // პაროლის აღდგენა კოდით. კოდი ერთჯერადია: გამოყენების მერე ახალი გაიცემა და ყველა მოწყობილობა გამოდის.
@@ -373,7 +385,7 @@ async function api(req, res, url) {
     q('DELETE FROM sessions WHERE user_id = ?').run(u.id);
     q('DELETE FROM push_tokens WHERE user_id = ?').run(u.id);
     for (const s of streams.get(u.id) || []) s.res.end();
-    return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar, hasCode: 1 }, { code });
+    return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar, hasCode: 1, admin: u.admin ? 1 : 0 }, { code });
   }
 
   const me = currentUser(req);
@@ -496,12 +508,8 @@ async function api(req, res, url) {
       if (!body || body.length > 4000) throw new Fail(400, 'შეტყობინება ცარიელია ან ძალიან გრძელია');
       if (body !== msg.body) q('UPDATE messages SET body = ?, edited = ? WHERE id = ?').run(body, Date.now(), msg.id);
     } else {
-      // file_size რჩება: დღიური ლიმიტი წაშლით არ უნდა განულდეს.
-      q("UPDATE messages SET body = '', photo = NULL, voice = NULL, dur = NULL, file = NULL, file_name = NULL, reply_to = NULL, deleted = ? WHERE id = ?").run(Date.now(), msg.id);
-      q('DELETE FROM reactions WHERE message_id = ?').run(msg.id);
-      removeFile(msg.photo);
-      removeFile(msg.voice);
-      extras.removeAttachment(msg.file);
+      wipeMessage(msg);
+      return send(res, 200, { message: view(getMessage(msg.id), me.id) });
     }
     const changed = getMessage(msg.id);
     broadcast('update', changed);
@@ -678,6 +686,7 @@ async function api(req, res, url) {
   if (await account.handle(route, req, res, url, me) !== false) return;
   if (await sos.handle(route, req, res, url, me) !== false) return;
   if (await extras.handle(route, req, res, url, me) !== false) return;
+  if (await panel.handle(route, req, res, url, me) !== false) return;
   throw new Fail(404, 'ვერ მოიძებნა');
 }
 
@@ -697,6 +706,9 @@ const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson,
 
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
   onDelete: (userId) => { calls.cut(userId); places.forget(userId); } });
+
+const panel = panelModule({ db, q, Fail, limit, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
+  erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });
 
 const sos = sosModule({ db, q, Fail, limit, send, readJson, peer, safety, places, saveMessage });
 

@@ -36,6 +36,10 @@ if (command === 'reports') {
   q('UPDATE reports SET done = ? WHERE target = ? AND done IS NULL').run(Date.now(), u.id);
   db.exec('COMMIT');
   console.log(`@${u.username} დაიბლოკა: ვეღარ შემოვა.`);
+} else if (command === 'admin' || command === 'unadmin') {
+  const u = user();
+  q('UPDATE users SET admin = ? WHERE id = ?').run(command === 'admin' ? Date.now() : null, u.id);
+  console.log(command === 'admin' ? `@${u.username} ახლა ადმინია. აპი დახურე და თავიდან გახსენი.` : `@${u.username} აღარ არის ადმინი.`);
 } else if (command === 'unban') {
   const u = user();
   q('UPDATE users SET banned = NULL WHERE id = ?').run(u.id);
@@ -46,6 +50,6 @@ if (command === 'reports') {
   console.log(`შეტყობინება: ${n('SELECT COUNT(*) AS n FROM messages')}`);
   console.log(`ღია საჩივარი: ${n('SELECT COUNT(*) AS n FROM reports WHERE done IS NULL')}`);
 } else {
-  console.log('ბრძანებები: ./admin.sh [reports] | done <ნომერი> | ban <მომხმარებელი> | unban <მომხმარებელი> | stats');
+  console.log('ბრძანებები: ./admin.sh [reports] | done <ნომერი> | ban <მომხმარებელი> | unban <მომხმარებელი> | admin <მომხმარებელი> | unadmin <მომხმარებელი> | stats');
 }
 db.close();

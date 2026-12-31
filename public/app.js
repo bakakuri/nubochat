@@ -59,6 +59,7 @@ const ICONS = {
   tack: 'M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6',
   quiet: 'M6 16v-5a6 6 0 019-5M18 10v6l2 2H8M4 4l16 16M10 21h4',
   moon: 'M20 14A8 8 0 1110 4a7 7 0 0010 10z',
+  crown: 'M4 18h16M4 18L3 8l5 4 4-7 4 7 5-4-1 10',
   spark: 'M12 3l2.2 6.3L20.5 12l-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.2z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
   play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', more: 'M12 5h.01M12 12h.01M12 19h.01',
@@ -1025,7 +1026,13 @@ function profileScreen() {
     await api('/api/status', { method: 'POST', body: { show } });
     me.showStatus = show;
   });
-  api('/api/me').then((data) => { me.showStatus = data.showStatus; statusSwitch.setAttribute('aria-checked', String(data.showStatus)); }).catch(() => {});
+  const screen = renderId;
+  api('/api/me').then((data) => {
+    me.showStatus = data.showStatus;
+    statusSwitch.setAttribute('aria-checked', String(data.showStatus));
+    // ადმინად დანიშვნა ან მოხსნა აპის გადატვირთვის გარეშეც ჩანს.
+    if (screen === renderId && !!data.user.admin !== !!me.admin) { me.admin = data.user.admin; profileScreen(); }
+  }).catch(() => {});
   app.replaceChildren(el('div', { className: 'top' }, el('h1', {}, t('პროფილი'))), el('div', { className: 'scroll' }, el('div', { className: 'profile' },
     el('div', { className: 'me' },
       el('div', { className: 'ring' }, face, el('button', { type: 'button', className: 'camera', 'aria-label': me.avatar ? t('ფოტოს შეცვლა') : t('პროფილის ფოტოს დამატება'), onclick: changePhoto }, icon('camera'))),
@@ -1033,6 +1040,7 @@ function profileScreen() {
     file,
     me.hasCode ? null : el('p', { className: 'warn' }, t('აღდგენის კოდი ჯერ არ გაქვს. აიღე, რომ პაროლი არ დაგეკარგოს.')),
     el('div', { className: 'settings' },
+      me.admin ? setting('crown', t('ადმინ პანელი'), { href: '#/admin' }) : null,
       setting('globe', t('ენა'), {}, langSwitch(profileScreen)),
       setting('lock', me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება'), { onclick: askCode }),
       inApp() ? null : setting('download', t('Android აპის ჩამოტვირთვა'), { href: APK }),
@@ -1057,7 +1065,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo)\/\d+$/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
@@ -1080,6 +1088,7 @@ async function render() {
     else if (location.hash === '#/ai') aiScreen();
     else if (location.hash === '#/qr') qrScreen();
     else if (location.hash === '#/blocked') await blockedScreen(id);
+    else if (location.hash === '#/admin' && me.admin) await adminScreen(id);
     else if (location.hash === '#/profile') profileScreen();
     else await chatsScreen(id);
   } catch (e) {

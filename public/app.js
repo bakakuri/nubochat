@@ -86,13 +86,39 @@ async function api(url, { method = 'GET', body, raw } = {}) {
   }
   return data;
 }
+// ქვედა მენიუ: ხატულები სურათებია, პროფილის ადგილას მომხმარებლის ფოტო.
+let unreadTotal = 0;
+let badgeTimer = 0;
+function paintBadge() {
+  const badge = document.querySelector('nav .navbadge');
+  if (!badge) return;
+  badge.textContent = unreadTotal > 99 ? '99+' : String(unreadTotal);
+  badge.hidden = !unreadTotal;
+}
+// წაუკითხავი წერილების რაოდენობა ჩატების ხატულაზე.
+function refreshBadge() {
+  clearTimeout(badgeTimer);
+  badgeTimer = setTimeout(async () => {
+    if (!me) return;
+    try {
+      unreadTotal = (await api('/api/chats')).chats.reduce((sum, c) => sum + c.unread, 0);
+      paintBadge();
+    } catch { /* შემდეგ ჯერზე */ }
+  }, 150);
+}
 function nav(active) {
-  const item = (href, key, ic, label) => el('a', { href, className: active === key ? 'on' : '', 'aria-label': label }, icon(ic), el('span', {}, label));
-  return el('nav', {}, item('#/', 'chats', 'chat', t('ჩატები')), item('#/spaces', 'spaces', 'grid', t('სივრცეები')), item('#/map', 'map', 'pin', t('რუკა')), item('#/calls', 'calls', 'phone', t('ზარები')), item('#/profile', 'profile', 'user', t('პროფილი')));
+  const item = (href, key, pic, label, badge) => el('a', { href, className: active === key ? 'on' : '', 'aria-label': label },
+    el('i', { className: 'pic', 'aria-hidden': 'true' }, pic, badge), el('span', {}, label));
+  const image = (name) => el('img', { src: `/nav-${name}.webp`, alt: '' });
+  const badge = el('b', { className: 'navbadge', hidden: true });
+  const bar = el('nav', {}, item('#/', 'chats', image('chats'), t('ჩატები'), badge), item('#/spaces', 'spaces', image('spaces'), t('სივრცეები')),
+    item('#/map', 'map', image('map'), t('რუკა')), item('#/calls', 'calls', image('calls'), t('ზარები')), item('#/profile', 'profile', avatar(me), t('პროფილი')));
+  queueMicrotask(() => { paintBadge(); refreshBadge(); });
+  return bar;
 }
 const back = (to = '#/') => el('button', { type: 'button', className: 'round', 'aria-label': t('უკან'), onclick: () => (location.hash = to) }, icon('back'));
 
-// ---- ქვედა მენიუ ----
+// ---- ქვემოდან ამოსული არჩევანი ----
 function sheet(actions, note) {
   const close = () => shade.remove();
   const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) close(); } },
@@ -852,6 +878,7 @@ function connect() {
     events.addEventListener(name, (e) => view[handler]?.(JSON.parse(e.data))?.catch(() => {}));
   }
   events.addEventListener('call', (e) => onCall(JSON.parse(e.data)));
+  for (const name of ['message', 'update', 'read', 'group']) events.addEventListener(name, refreshBadge);
   resumeSharing();
 }
 // შეტყობინებები მუშაობს მხოლოდ Android აპში: აპი გვაძლევს ტოკენს, ჩვენ სერვერს ვუგზავნით.
@@ -861,7 +888,7 @@ function enablePush() {
 }
 window.nuboPushToken = (token) => { if (me) api('/api/push-token', { method: 'POST', body: { token, lang } }).catch(() => {}); };
 function signedIn(user, code) { me = user; newCode = code || null; connect(); enablePush(); history.replaceState(null, '', '#/'); render(); }
-function signedOut() { me = null; newCode = null; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
+function signedOut() { me = null; newCode = null; unreadTotal = 0; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
 
 addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => {

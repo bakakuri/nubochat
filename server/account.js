@@ -2,11 +2,11 @@
 // ანგარიშის წაშლა: იშლება წერილები, ფაილები და ყველა პირადი ჩანაწერი.
 const crypto = require('node:crypto');
 
-module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, onDelete, cookie }) => {
+module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, onDelete, cookie, extras }) => {
   function erase(userId) {
     const user = q('SELECT avatar FROM users WHERE id = ?').get(userId);
     onDelete(userId); // ზარები და მდებარეობა
-    const files = q(`SELECT photo, voice FROM messages WHERE sender = ?1 OR (group_id IS NULL AND recipient = ?1)`).all(userId);
+    const files = q(`SELECT photo, voice, file FROM messages WHERE sender = ?1 OR (group_id IS NULL AND recipient = ?1)`).all(userId);
     const peers = q(`SELECT DISTINCT CASE WHEN sender = ?1 THEN recipient ELSE sender END AS id FROM messages
       WHERE group_id IS NULL AND (sender = ?1 OR recipient = ?1)`).all(userId).map((r) => r.id);
     const rooms = q(`SELECT r.id, r.owner FROM rooms r JOIN members m ON m.room_id = r.id WHERE m.user_id = ?`).all(userId);
@@ -18,13 +18,15 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, r
       for (const sql of ['DELETE FROM sessions WHERE user_id = ?1', 'DELETE FROM push_tokens WHERE user_id = ?1',
         'DELETE FROM bans WHERE user_id = ?1', 'DELETE FROM blocks WHERE user_id = ?1 OR blocked_id = ?1',
         'DELETE FROM reports WHERE reporter = ?1 OR target = ?1', 'DELETE FROM sos WHERE user_id = ?1 OR contact_id = ?1',
-        'DELETE FROM calls WHERE caller = ?1 OR callee = ?1']) q(sql).run(userId);
+        'DELETE FROM calls WHERE caller = ?1 OR callee = ?1', 'DELETE FROM reactions WHERE user_id = ?1',
+        "DELETE FROM chat_prefs WHERE user_id = ?1 OR chat = CAST(?1 AS TEXT)"]) q(sql).run(userId);
+      extras.prune();
       // რიგი ცარიელი რჩება, რომ იგივე ნომერი ახალ ადამიანს არ შეხვდეს.
       q("UPDATE users SET username = '#' || id, name = '', avatar = NULL, salt = ?, hash = ?, recovery = NULL, created = 0, deleted = ? WHERE id = ?")
         .run(crypto.randomBytes(16), crypto.randomBytes(64), Date.now(), userId);
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
-    for (const f of files) { removeFile(f.photo); removeFile(f.voice); }
+    for (const f of files) { removeFile(f.photo); removeFile(f.voice); extras.removeAttachment(f.file); }
     removeFile(user.avatar);
     for (const r of rooms) groupChanged(r.id, memberIds(r.id));
     for (const id of peers) push(id, 'group', { id: 0 });

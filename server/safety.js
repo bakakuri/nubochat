@@ -15,7 +15,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, peer, onBlock }) =
 
   // საჩივარში მითითებული წერილი მომჩივანს უნდა ენახა და სამიზნეს უნდა გაეგზავნა.
   function seenMessage(id, me, target) {
-    const m = Number.isSafeInteger(id) && q('SELECT id, sender, recipient, group_id, body, photo, voice FROM messages WHERE id = ? AND deleted IS NULL').get(id);
+    const m = Number.isSafeInteger(id) && q('SELECT id, sender, recipient, group_id, body, photo, voice, file FROM messages WHERE id = ? AND deleted IS NULL').get(id);
     const visible = m && m.sender === target && (m.group_id
       ? q('SELECT 1 FROM members WHERE room_id = ? AND user_id = ? AND since_id < ?').get(m.group_id, me, m.id)
       : m.recipient === me);
@@ -45,7 +45,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, peer, onBlock }) =
       if (!REASONS.includes(b.reason)) throw new Fail(400, 'არასწორი მოთხოვნა');
       const msg = b.message ? seenMessage(Number(b.message), me.id, other.id) : null;
       limit(`report:${me.id}`, 20, 86400000);
-      const body = msg ? (msg.photo ? '[ფოტო]' : msg.voice ? '[ხმოვანი]' : msg.body.slice(0, 1000)) : null;
+      const body = msg ? (msg.photo ? '[ფოტო]' : msg.voice ? '[ხმოვანი]' : msg.file ? '[ფაილი]' : msg.body.slice(0, 1000)) : null;
       q('INSERT INTO reports(reporter, target, reason, message_id, body, created) VALUES(?,?,?,?,?,?)').run(me.id, other.id, b.reason, msg?.id ?? null, body, Date.now());
       return send(res, 200, {});
     }

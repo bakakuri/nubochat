@@ -19,6 +19,7 @@ Nubo — https://nubochat.online
 
 `deploy.sh` ყოველ ღამე (03:17) ქმნის ასლს `backups/` საქაღალდეში და ინახავს ბოლო 7-ს. ხელით: `./backup.sh`, აღდგენა: `./restore.sh backups/latest.tar.gz`.
 ასლი ტელეფონზე (ტერმუქსიდან): `scp root@SERVER:nubochat/backups/latest.tar.gz ~/nubo-backup.tar.gz`
+გაგზავნილი ვიდეოები და ფაილები (`data/files`) ასლში არ შედის.
 
 ## საჩივრები
 

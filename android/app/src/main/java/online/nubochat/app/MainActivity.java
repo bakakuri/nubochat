@@ -2,12 +2,18 @@ package online.nubochat.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.graphics.Color;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 import android.webkit.JavascriptInterface;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
@@ -41,6 +47,8 @@ public class MainActivity extends Activity {
     private PermissionRequest mediaRequest;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
+    private View fullView; // ვიდეო მთელ ეკრანზე
+    private WebChromeClient.CustomViewCallback fullCallback;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -52,7 +60,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
+        s.setAllowContentAccess(true); // არჩეული ფაილის წასაკითხად; გვერდზე content: ბმულებს CSP კრძალავს
         s.setGeolocationEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false); // ზარის ხმა თავისით ჩაირთოს
         s.setUserAgentString(s.getUserAgentString() + " NuboApp");
@@ -125,6 +133,25 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (fullView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                fullView = view;
+                fullCallback = callback;
+                view.setBackgroundColor(Color.BLACK);
+                ((FrameLayout) getWindow().getDecorView()).addView(view, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                leaveFullScreen();
+            }
+
+            @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
@@ -147,6 +174,13 @@ public class MainActivity extends Activity {
 
     // საიტიდან გამოძახება: ჩართე შეტყობინებები და დააბრუნე ტოკენი.
     public class Bridge {
+        // ფაილის ჩამოტვირთვა: მხოლოდ ჩვენი საიტის ატვირთული ფაილები.
+        @JavascriptInterface
+        public void download(String path, String name) {
+            if (path == null || !path.matches("/api/files/[a-f0-9]{32}\\.(mp4|webm|bin)\\?dl=1")) return;
+            runOnUiThread(() -> startDownload(path, name));
+        }
+
         // ზარის დროს ეკრანი არ ქრება.
         @JavascriptInterface
         public void inCall(boolean on) {
@@ -168,6 +202,33 @@ public class MainActivity extends Activity {
                         "window.nuboPushToken && window.nuboPushToken(" + JSONObject.quote(token) + ")", null));
             });
         }
+    }
+
+    private void startDownload(String path, String name) {
+        String safe = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        if (safe.isEmpty() || safe.startsWith(".")) safe = "file" + safe;
+        DownloadManager.Request request = new DownloadManager.Request(Uri.parse("https://" + HOST + path));
+        String cookie = CookieManager.getInstance().getCookie(HOME);
+        if (cookie != null) request.addRequestHeader("Cookie", cookie);
+        request.setTitle(safe);
+        request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safe);
+            else request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, safe);
+            getSystemService(DownloadManager.class).enqueue(request);
+            Toast.makeText(this, "⬇ " + safe, Toast.LENGTH_SHORT).show();
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "✕ " + safe, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void leaveFullScreen() {
+        if (fullView == null) return;
+        ((FrameLayout) getWindow().getDecorView()).removeView(fullView);
+        fullView = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        fullCallback.onCustomViewHidden();
+        fullCallback = null;
     }
 
     private boolean hasLocation() {
@@ -229,7 +290,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
+        if (fullView != null) leaveFullScreen();
+        else if (web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 

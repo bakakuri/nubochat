@@ -100,8 +100,7 @@ async function spacesScreen(id) {
     [...bar.children].forEach((c, i) => c.setAttribute('aria-pressed', String(filters[i][0] === key)));
     load().catch((e) => toast(e.message));
   } }, t(label))));
-  app.replaceChildren(appbar(el('button', { type: 'button', className: 'tool accent', 'aria-label': t('ახალი სივრცე'), onclick: newSpace }, icon('plus'))), el('div', { className: 'top' }, el('h1', {}, t('სივრცეები'))),
-    searchbox(input), bar, el('div', { className: 'scroll' }, grid), nav('spaces'));
+  app.replaceChildren(appbar(el('button', { type: 'button', className: 'tool accent', 'aria-label': t('ახალი სივრცე'), onclick: newSpace }, icon('plus'))), searchbox(input), bar, el('div', { className: 'scroll' }, grid), nav('spaces'));
 
   const open = (s) => (location.hash = s.joined ? `#/group/${s.id}` : `#/space/${s.id}`);
   async function load() {

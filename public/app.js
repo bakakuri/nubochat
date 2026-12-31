@@ -331,7 +331,6 @@ function privacyScreen() {
 }
 
 // ---- ჩატების სია ----
-const greeting = () => { const h = new Date().getHours(); return t(h >= 5 && h < 12 ? 'დილა მშვიდობისა' : h >= 12 && h < 18 ? 'დღე მშვიდობისა' : 'საღამო მშვიდობისა'); };
 const WEEKDAYS = ['კვი', 'ორშ', 'სამ', 'ოთხ', 'ხუთ', 'პარ', 'შაბ'];
 function dayLabel(ts) {
   const day = (d) => new Date(d).setHours(0, 0, 0, 0);
@@ -379,7 +378,6 @@ async function chatsScreen(id) {
     el('p', {}, t('ჯერ ჩატი არ გაქვს. დააჭირე +-ს და მოძებნე მეგობარი მომხმარებლის სახელით.')), el('a', { className: 'primary pill', href: '#/new' }, t('ახალი ჩატი')));
   app.replaceChildren(
     appbar(toggle, el('a', { href: '#/new', className: 'tool accent', 'aria-label': t('ახალი ჩატი') }, icon('plus'))),
-    el('div', { className: 'chatshead' }, el('div', { className: 'hello' }, el('span', {}, greeting()), el('h1', {}, t('ჩატები')))),
     find, el('div', { className: 'scroll' }, aiCard(), friends, segments, list), nav('chats'));
 
   function paint() {
@@ -1065,7 +1063,7 @@ function profileScreen() {
     // ადმინად დანიშვნა ან მოხსნა აპის გადატვირთვის გარეშეც ჩანს.
     if (screen === renderId && !!data.user.admin !== !!me.admin) { me.admin = data.user.admin; profileScreen(); }
   }).catch(() => {});
-  app.replaceChildren(appbar(), el('div', { className: 'top' }, el('h1', {}, t('პროფილი'))), el('div', { className: 'scroll' }, el('div', { className: 'profile' },
+  app.replaceChildren(appbar(), el('div', { className: 'scroll' }, el('div', { className: 'profile' },
     el('div', { className: 'me' },
       el('div', { className: 'ring' }, face, el('button', { type: 'button', className: 'camera', 'aria-label': me.avatar ? t('ფოტოს შეცვლა') : t('პროფილის ფოტოს დამატება'), onclick: changePhoto }, icon('camera'))),
       el('h2', {}, me.name), el('p', {}, `@${me.username}`), el('small', {}, t('მეგობარი ამ სახელით გიპოვის'))),

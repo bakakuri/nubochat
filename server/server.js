@@ -13,6 +13,7 @@ const aiModule = require('./ai');
 const safetyModule = require('./safety');
 const accountModule = require('./account');
 const sosModule = require('./sos');
+const nearbyModule = require('./nearby');
 const extrasModule = require('./extras');
 const spacesModule = require('./spaces');
 const panelModule = require('./panel');
@@ -666,6 +667,7 @@ async function api(req, res, url) {
   if (await safety.handle(route, req, res, url, me) !== false) return;
   if (await account.handle(route, req, res, url, me) !== false) return;
   if (await sos.handle(route, req, res, url, me) !== false) return;
+  if (await nearby.handle(route, req, res, url, me) !== false) return;
   if (await spaces.handle(route, req, res, url, me) !== false) return;
   if (await extras.handle(route, req, res, url, me) !== false) return;
   if (await panel.handle(route, req, res, url, me) !== false) return;
@@ -694,6 +696,7 @@ const account = accountModule({ db, q, Fail, limit, push, streams, send, readJso
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
   erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });
 
+const nearby = nearbyModule({ Fail, limit, send, endpoint: process.env.OVERPASS_URL });
 const sos = sosModule({ db, q, Fail, limit, send, readJson, peer, safety, places, saveMessage });
 
 const assistant = aiModule({ Fail, limit, send, readJson, url: process.env.AI_URL,
@@ -708,7 +711,7 @@ files.set('/', files.get('/index.html'));
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);

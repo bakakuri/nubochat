@@ -47,62 +47,71 @@ function resumeSharing() {
   if (until > Date.now() && !watcher) watchPosition(until);
 }
 
-// ---- პატარა რუკა OpenStreetMap-ის ფილებით ----
-function miniMap() {
-  const layer = el('div', { className: 'tiles' });
+// ---- ილუსტრირებული ქალაქი ----
+// ეს სანავიგაციო რუკა არაა: ფონი ნახატია, ხოლო ხალხი და ადგილები
+// შენგან ნამდვილი მიმართულებითა და (შეკუმშული) მანძილით დგანან.
+const CITY = { w: 1600, h: 2000, x: 800, y: 1000 };
+const RAD = Math.PI / 180;
+
+const distance = (a, b) => {
+  const h = Math.sin((b.lat - a.lat) * RAD / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin((b.lon - a.lon) * RAD / 2) ** 2;
+  return 12742000 * Math.asin(Math.min(1, Math.sqrt(h)));
+};
+const bearing = (a, b) => Math.atan2(
+  Math.sin((b.lon - a.lon) * RAD) * Math.cos(b.lat * RAD),
+  Math.cos(a.lat * RAD) * Math.sin(b.lat * RAD) - Math.sin(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.cos((b.lon - a.lon) * RAD));
+const far = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} ${t('მ')}` : `${m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} ${t('კმ')}`);
+
+// წერტილის ადგილი ქალაქში; დაკავებულ ადგილს გვერდს უვლის.
+function placeAt(angle, radius, taken) {
+  let a = angle;
+  let r = radius;
+  let spot;
+  for (let i = 0; i < 24; i++) {
+    spot = { x: CITY.x + r * Math.sin(a), y: CITY.y - r * Math.cos(a) * 0.85 };
+    if (!taken.some((p) => Math.abs(p.x - spot.x) < 74 && Math.abs(p.y - spot.y) < 88)) break;
+    a += 0.45;
+    r += 9;
+  }
+  taken.push(spot);
+  return spot;
+}
+const ring = (metres) => Math.min(460, 105 + 110 * Math.log10(Math.max(40, metres) / 40));
+
+function cityMap() {
+  const art = el('img', { className: 'city', src: '/map-city.webp', alt: '', draggable: false });
   const marks = el('div', { className: 'marks' });
-  const box = el('div', { className: 'map' }, layer, marks);
-  const tiles = new Map();
-  const map = { box, z: 7, x: 0, y: 0, pins: [] };
-  const size = () => 256 * 2 ** map.z;
-  const project = (lat, lon) => {
-    const s = Math.sin(Math.max(-85, Math.min(85, lat)) * Math.PI / 180);
-    return [(lon + 180) / 360 * size(), (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size()];
-  };
+  const box = el('div', { className: 'map' }, art, marks);
+  const map = { box, x: CITY.x, y: CITY.y, s: 1, pins: [] };
+  const clamp = (v, min, max) => (min > max ? (min + max) / 2 : Math.max(min, Math.min(max, v)));
+  const least = () => Math.max(0.45, box.clientWidth / CITY.w, box.clientHeight / CITY.h);
   map.draw = () => {
     const w = box.clientWidth;
     const h = box.clientHeight;
     if (!w || !h) return;
-    map.y = Math.max(0, Math.min(size(), map.y));
-    const left = map.x - w / 2;
-    const top = map.y - h / 2;
-    const count = 2 ** map.z;
-    const wanted = new Set();
-    for (let tx = Math.floor(left / 256); tx * 256 < left + w; tx++) {
-      for (let ty = Math.max(0, Math.floor(top / 256)); ty * 256 < top + h && ty < count; ty++) {
-        const key = `${map.z}/${tx}/${ty}`;
-        wanted.add(key);
-        let img = tiles.get(key);
-        if (!img) {
-          img = el('img', { alt: '', draggable: false, referrerPolicy: 'origin', src: `https://tile.openstreetmap.org/${map.z}/${((tx % count) + count) % count}/${ty}.png` });
-          tiles.set(key, img);
-          layer.append(img);
-        }
-        img.style.transform = `translate(${Math.round(tx * 256 - left)}px,${Math.round(ty * 256 - top)}px)`;
-      }
+    map.s = clamp(map.s, least(), 1.8);
+    map.x = clamp(map.x, w / 2 / map.s, CITY.w - w / 2 / map.s);
+    map.y = clamp(map.y, h / 2 / map.s, CITY.h - h / 2 / map.s);
+    art.style.transform = `translate(${w / 2 - map.x * map.s}px,${h / 2 - map.y * map.s}px) scale(${map.s})`;
+    for (const pin of map.pins) pin.node.style.transform = `translate(${Math.round((pin.x - map.x) * map.s + w / 2)}px,${Math.round((pin.y - map.y) * map.s + h / 2)}px)`;
+  };
+  map.go = (x, y) => { map.x = x; map.y = y; map.draw(); };
+  // ჩემთან ბრუნდება ისე, რომ ხალხი და ადგილები ეკრანზე მოხვდეს; bottom — ქვედა პანელის სიმაღლე.
+  map.home = (bottom = 170) => {
+    const top = 60; // სერვისების ზოლი
+    const w = box.clientWidth;
+    const h = box.clientHeight - top - bottom;
+    let s = 0.82;
+    for (const p of map.pins) {
+      const dx = Math.abs(p.x - CITY.x);
+      const dy = Math.abs(p.y - CITY.y);
+      if (dx) s = Math.min(s, (w / 2 - 44) / dx);
+      if (dy) s = Math.min(s, Math.max(40, h / 2 - 40) / dy);
     }
-    for (const [key, img] of tiles) if (!wanted.has(key)) { img.remove(); tiles.delete(key); }
-    for (const pin of map.pins) {
-      const [px, py] = project(pin.lat, pin.lon);
-      pin.node.style.transform = `translate(${Math.round(px - left)}px,${Math.round(py - top)}px)`;
-    }
+    map.s = Math.max(0.5, s, least());
+    map.go(CITY.x, CITY.y + (bottom - top) / 2 / map.s);
   };
-  map.center = (lat, lon, z = map.z) => {
-    map.z = z;
-    [map.x, map.y] = project(lat, lon);
-    map.draw();
-  };
-  map.zoom = (step, at) => {
-    const z = Math.max(3, Math.min(18, map.z + step));
-    if (z === map.z) return;
-    const k = 2 ** (z - map.z);
-    const dx = at ? at[0] - box.clientWidth / 2 : 0;
-    const dy = at ? at[1] - box.clientHeight / 2 : 0;
-    map.x = (map.x + dx) * k - dx;
-    map.y = (map.y + dy) * k - dy;
-    map.z = z;
-    map.draw();
-  };
+  map.zoom = (factor) => { map.s *= factor; map.draw(); };
   map.setPins = (pins) => {
     map.pins = pins;
     marks.replaceChildren(...pins.map((p) => p.node));
@@ -124,28 +133,26 @@ function miniMap() {
     if (!last) return;
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (fingers.size === 1) {
-      map.x -= e.clientX - last[0];
-      map.y -= e.clientY - last[1];
+      map.x -= (e.clientX - last[0]) / map.s;
+      map.y -= (e.clientY - last[1]) / map.s;
       map.draw();
     } else if (fingers.size === 2 && spread) {
       const now = gap();
-      if (now > spread * 1.6 || now < spread / 1.6) {
-        map.zoom(now > spread ? 1 : -1);
-        spread = now;
-      }
+      map.zoom(now / spread);
+      spread = now;
     }
   });
   for (const name of ['pointerup', 'pointercancel']) box.addEventListener(name, (e) => { fingers.delete(e.pointerId); spread = 0; });
-  let wheeled = 0;
-  box.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    if (Date.now() - wheeled < 250) return;
-    wheeled = Date.now();
-    const r = box.getBoundingClientRect();
-    map.zoom(e.deltaY < 0 ? 1 : -1, [e.clientX - r.left, e.clientY - r.top]);
-  }, { passive: false });
+  box.addEventListener('wheel', (e) => { e.preventDefault(); map.zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
   return map;
 }
+
+// ახლომახლო სერვისები (OpenStreetMap-ის მონაცემები ჩვენი სერვერის გავლით).
+const SERVICES = [['pharmacy', '💊', 'აფთიაქი'], ['hospital', '🏥', 'ექიმი'], ['police', '👮', 'პოლიცია'], ['atm', '🏧', 'ბანკომატი'],
+  ['fuel', '⛽', 'საწვავი'], ['food', '🍽️', 'კვება'], ['shop', '🛒', 'მაღაზია']];
+const directions = (p) => window.open(`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`, '_blank', 'noopener');
+// მეგობარი, რომელზეც „ახლოსაა“ უკვე ითქვა.
+const nearTold = new Set();
 
 const ago = (when) => {
   const m = Math.floor((Date.now() - when) / 60000);
@@ -153,56 +160,160 @@ const ago = (when) => {
 };
 
 async function mapScreen(id) {
-  const map = miniMap();
+  const map = cityMap();
   let data = { mine: null, people: [] };
-  let here = null; // საკუთარი წერტილი ამ ეკრანზე
-  let placed = false;
+  let here = null; // საკუთარი წერტილი; სერვერზე მხოლოდ გაზიარებისას იგზავნება
+  let service = null; // { kind, list }
+  let seq = 0;
+  let known = '';
   const title = el('b', {});
   const sub = el('small', {});
   const toggle = el('button', { type: 'button', className: 'switch', role: 'switch', 'aria-label': t('მდებარეობის გაზიარება'), onclick: () => (data.mine ? stopShare() : openShare()) }, el('i', {}));
-  const mine = el('div', { className: 'mapcard bottomcard' }, el('div', {}, title, sub), toggle);
+  const card = el('div', { className: 'mapcard bottomcard' }, el('div', {}, title, sub), toggle);
+  const strip = el('div', { className: 'whostrip' });
+  const panel = el('div', { className: 'placespanel', hidden: true });
   const found = el('button', { type: 'button', className: 'tool', 'aria-label': t('ვინ გაზიარებს'), onclick: () => {
     if (!data.people.length) return toast(t('ჯერ არავინ გიზიარებს მდებარეობას.'));
-    sheet(data.people.map((p) => [`${p.name} · ${ago(p.updated)}`, () => map.center(p.lat, p.lon, Math.max(map.z, 15))]));
+    sheet(sorted().map((p) => [`${p.name} · ${about(p)}`, () => show(p)]));
   } }, icon('search'));
-  const locate = el('button', { type: 'button', className: 'tool', 'aria-label': t('ჩემი ადგილი'), onclick: async () => {
+
+  async function locate(quiet) {
     try {
       here = await geo();
+      if (id !== renderId) return null;
       paint();
-      map.center(here.lat, here.lon, Math.max(map.z, 15));
-    } catch (e) { toast(e.message); }
-  } }, icon('target'));
-  const step = (label, n, text) => el('button', { type: 'button', className: 'tool', 'aria-label': t(label), onclick: () => map.zoom(n) }, text);
+      return here;
+    } catch (e) {
+      if (!quiet) toast(e.message);
+      return null;
+    }
+  }
+  const step = (label, factor, text) => el('button', { type: 'button', className: 'tool', 'aria-label': t(label), onclick: () => map.zoom(factor) }, text);
+  const home = el('button', { type: 'button', className: 'tool', 'aria-label': t('ჩემი ადგილი'), onclick: async () => { if (await locate()) map.home(); } }, icon('target'));
   const sos = el('button', { type: 'button', className: 'sosbtn', 'aria-label': 'SOS', onclick: () => sosPressed((point) => {
-    if (point) { here = point; map.center(point.lat, point.lon, 15); }
+    if (point) { here = point; map.home(); }
     load().catch(() => {});
   }) }, 'SOS');
-  app.replaceChildren(appbar(found), el('div', { className: 'mapview' }, map.box, sos,
-    el('div', { className: 'maptools' }, step('გადიდება', 1, '+'), step('დაპატარავება', -1, '−'), locate),
-    el('a', { className: 'osm', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors'),
-    mine), nav('map'));
+  const chips = SERVICES.map(([kind, mark, label]) => el('button', { type: 'button', 'aria-pressed': 'false', onclick: () => choose(kind) }, el('i', { 'aria-hidden': 'true' }, mark), t(label)));
+  const bar = el('div', { className: 'servicebar', role: 'group', 'aria-label': t('ახლომახლო სერვისები') }, ...chips,
+    el('a', { className: 'emergency', href: 'tel:112' }, el('i', { 'aria-hidden': 'true' }, '📞'), '112'));
+  app.replaceChildren(appbar(found), el('div', { className: 'mapview' }, map.box, bar, sos,
+    el('div', { className: 'maptools' }, step('გადიდება', 1.25, '+'), step('დაპატარავება', 0.8, '−'), home),
+    strip, card, panel), nav('map'));
+
+  const metres = (p) => (here ? distance(here, p) : null);
+  const about = (p) => (here ? `${far(metres(p))} · ${ago(p.updated)}` : ago(p.updated));
+  const sorted = () => [...data.people].sort((a, b) => (here ? metres(a) - metres(b) : b.updated - a.updated));
+  function show(p) {
+    const pin = map.pins.find((x) => x.user === p.id);
+    if (pin) map.go(pin.x, pin.y);
+    personSheet(p);
+  }
+  function personSheet(p) {
+    const hello = async () => {
+      try {
+        await api('/api/messages', { method: 'POST', body: { to: p.id, body: t('👋 ახლოს ხარ? შევხვდეთ?') } });
+        toast(t('გაიგზავნა'));
+      } catch (e) { toast(e.message); }
+    };
+    sheet([[t('საუბარი'), () => (location.hash = `#/chat/${p.id}`)], [t('ხმის ზარი'), () => startCall(p, false)], [t('ვიდეოზარი'), () => startCall(p, true)],
+      [t('👋 მოკითხვა'), hello], [t('გზის ჩვენება (Google Maps)'), () => directions(p)]], `${p.name} · ${about(p)} · ±${p.acc} ${t('მ')}`);
+  }
 
   function paint() {
     title.textContent = data.mine ? t('მდებარეობას უზიარებ: {n}', { n: data.mine.viewers.length }) : t('შენი მდებარეობა დამალულია');
     sub.textContent = data.mine ? `${data.mine.viewers.map((u) => u.name).join(', ')} · ${t('{time}-მდე', { time: time(data.mine.until) })}` : t('ჩართავ მხოლოდ მაშინ, როცა გინდა');
     toggle.setAttribute('aria-checked', String(!!data.mine));
-    const pins = data.people.map((p) => ({ lat: p.lat, lon: p.lon, node: el('button', { type: 'button', className: 'pin', 'aria-label': `${p.name}, ${ago(p.updated)}`, onclick: () =>
-      sheet([[t('საუბარი'), () => (location.hash = `#/chat/${p.id}`)]], `${p.name} · ${ago(p.updated)} · ±${p.acc} ${t('მ')}`) },
-      el('span', { className: 'ring' }, avatar(p)), el('small', {}, p.name)) }));
-    if (here) pins.push({ lat: here.lat, lon: here.lon, node: el('span', { className: 'me-dot', role: 'img', 'aria-label': t('ჩემი ადგილი') }) });
+
+    const taken = [{ x: CITY.x, y: CITY.y }];
+    const people = sorted();
+    const pins = people.map((p, i) => {
+      // საკუთარი წერტილის გარეშე მანძილი უცნობია: წრეზე ვანაწილებთ.
+      const spot = here ? placeAt(bearing(here, p), ring(metres(p)), taken) : placeAt(0.9 + i * 2.1, 170, taken);
+      return { ...spot, user: p.id, node: el('button', { type: 'button', className: 'pin', 'aria-label': `${p.name}, ${about(p)}`, onclick: () => personSheet(p) },
+        el('span', { className: 'drop' }, avatar(p)), el('small', {}, p.name), here ? el('em', {}, far(metres(p))) : null) };
+    });
+    if (service && here) {
+      const mark = SERVICES.find((x) => x[0] === service.kind)[1];
+      for (const place of service.list.slice(0, 8)) {
+        const spot = placeAt(bearing(here, place), ring(distance(here, place)), taken);
+        pins.push({ ...spot, node: el('button', { type: 'button', className: 'place', 'aria-label': `${place.name || t('უსახელო')}, ${far(distance(here, place))}`, onclick: () => placeSheet(place) },
+          el('span', {}, mark), el('em', {}, far(distance(here, place)))) });
+      }
+    }
+    // ჩემი ადგილი ყოველთვის მოედანზეა.
+    pins.push({ x: CITY.x, y: CITY.y, node: here
+      ? el('span', { className: 'me-dot', role: 'img', 'aria-label': t('ჩემი ადგილი') }, el('span', { className: 'drop' }, avatar(me)))
+      : el('button', { type: 'button', className: 'whereami', onclick: () => locate().then((ok) => ok && map.home()) }, el('span', { className: 'drop' }), el('small', {}, t('სად ვარ?'))) });
     map.setPins(pins);
+
+    strip.replaceChildren(...people.map((p) => el('button', { type: 'button', onclick: () => show(p) }, avatar(p), el('span', {}, el('b', {}, p.name), el('small', {}, about(p))))));
+    if (here) {
+      for (const p of people) {
+        if (metres(p) > 500) nearTold.delete(p.id);
+        else if (!nearTold.has(p.id)) { nearTold.add(p.id); toast(t('{name} ახლოსაა — {far}', { name: p.name, far: far(metres(p)) })); }
+      }
+    }
   }
+
+  // ---- სერვისები ----
+  function placeSheet(place) {
+    sheet([[t('გზის ჩვენება (Google Maps)'), () => directions(place)],
+      ...(place.phone ? [[`${t('დარეკვა')}: ${place.phone}`, () => (location.href = `tel:${place.phone.replace(/[^+\d]/g, '')}`)]] : [])],
+    [place.name || t('უსახელო'), here ? far(distance(here, place)) : '', place.hours].filter(Boolean).join(' · '));
+  }
+  function closeService() {
+    service = null;
+    seq++;
+    chips.forEach((c) => c.setAttribute('aria-pressed', 'false'));
+    panel.hidden = true;
+    card.hidden = strip.hidden = false;
+    map.box.parentElement.classList.remove('listing');
+    paint();
+  }
+  async function choose(kind) {
+    if (service?.kind === kind) return closeService();
+    closeService();
+    const n = seq;
+    const [, mark, label] = SERVICES.find((x) => x[0] === kind);
+    chips.forEach((c, i) => c.setAttribute('aria-pressed', String(SERVICES[i][0] === kind)));
+    const body = el('div', { className: 'placelist' }, el('p', { className: 'hint' }, t('ვეძებ…')));
+    panel.replaceChildren(el('div', { className: 'placehead' }, el('b', {}, `${mark} ${t(label)}`),
+      el('button', { type: 'button', 'aria-label': t('დახურვა'), onclick: closeService }, icon('close'))), body,
+    el('a', { className: 'osm', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors'));
+    panel.hidden = false;
+    card.hidden = strip.hidden = true;
+    map.box.parentElement.classList.add('listing');
+    service = { kind, list: [] };
+    try {
+      if (!here && !(await locate())) throw new Error(t('მდებარეობა ვერ მივიღე. ჩართე GPS და მიეცი ნებართვა (აპში: განაახლე აპი).'));
+      // სერვერს მხოლოდ მიახლოებითი წერტილი (≈100 მ) ეგზავნება.
+      const { places } = await api(`/api/nearby?kind=${kind}&lat=${here.lat.toFixed(3)}&lon=${here.lon.toFixed(3)}`);
+      if (n + 0 !== seq || id !== renderId) return;
+      places.sort((a, b) => distance(here, a) - distance(here, b));
+      service.list = places;
+      body.replaceChildren(...(places.length ? places.map((place) => el('div', { className: 'placerow' },
+        el('button', { type: 'button', className: 'placeinfo', onclick: () => placeSheet(place) }, el('b', {}, place.name || t('უსახელო')),
+          el('small', {}, [far(distance(here, place)), place.hours].filter(Boolean).join(' · '))),
+        el('button', { type: 'button', className: 'go', onclick: () => directions(place) }, t('გზა'))))
+        : [el('p', { className: 'hint' }, t('5 კმ-ში ვერაფერი ვიპოვე.'))]));
+      paint();
+      map.home(panel.offsetHeight);
+    } catch (e) {
+      if (n === seq) body.replaceChildren(el('p', { className: 'hint' }, e.message));
+    }
+  }
+
   async function load() {
     const next = await api('/api/location');
     if (id !== renderId) return;
     data = next;
     if (!data.mine) { stopWatching(); shareStore.set(0); }
     paint();
-    if (!placed) {
-      placed = true;
-      const first = data.people[0];
-      first ? map.center(first.lat, first.lon, 13) : map.center(42.1, 43.5, 7); // საქართველო
-    }
+    // ახალი ადამიანი რომ გამოჩნდება, ხედი ისე სწორდება, რომ ისიც ჩანდეს.
+    const who = data.people.map((p) => p.id).sort().join();
+    if (who !== known && !service) map.home();
+    known = who;
   }
   async function stopShare() {
     stopWatching();
@@ -240,7 +351,7 @@ async function mapScreen(id) {
         here = point;
         shade.remove();
         await load();
-        map.center(point.lat, point.lon, 15);
+        map.home();
       } catch (e) { toast(e.message); submit.disabled = false; }
     } }, t('გაზიარება'));
     const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) shade.remove(); } },
@@ -259,4 +370,8 @@ async function mapScreen(id) {
   const clock = setInterval(() => load().catch(() => {}), 60000);
   view = { refresh: load, onLocation: load, leave: () => { removeEventListener('resize', resize); clearInterval(clock); } };
   await load();
+  map.home();
+  // ნებართვა უკვე თუ არის, ჩემს ადგილს ჩუმად ვიგებ; თუ არა — კითხვას არ ვაჩენ.
+  const granted = await navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state === 'granted', () => false);
+  if ((granted || data.mine) && await locate(true)) map.home();
 }

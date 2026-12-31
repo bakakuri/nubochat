@@ -356,13 +356,8 @@ html.dark .coverpick{background:#2A2A46;color:#CFC6FF}
 /* რუკა */
 .mapview{flex:1;min-height:0;position:relative;overflow:hidden;background:#E8E6F2}
 .map{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab}
-.tiles img{position:absolute;left:0;top:0;width:256px;height:256px;user-select:none;-webkit-user-select:none;pointer-events:none}
 .marks>*{position:absolute;left:0;top:0}
-.pin{width:64px;height:72px;margin:-64px 0 0 -32px;display:flex;flex-direction:column;align-items:center;gap:2px;color:#15142B}
-.pin .ring{display:flex;width:52px;height:52px;padding:3px;border-radius:20px;background:conic-gradient(from 200deg,#FF5CA8,#7C5CFF,#22D3EE,#FF5CA8);box-shadow:0 8px 18px rgba(40,30,120,.35)}
-.pin .av{width:100%;height:100%;border-radius:17px;border:2px solid #fff;font-size:18px}
-.pin small{max-width:96px;padding:0 8px;border-radius:9px;background:#fff;font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.me-dot{width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:10px;background:#1C7BFF;border:3px solid #fff;box-shadow:0 0 0 8px rgba(28,123,255,.22)}
+.mapcard[hidden]{display:none}
 .mapcard{position:absolute;left:12px;right:12px;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:26px;background:rgba(255,255,255,.93);border:1px solid #fff;box-shadow:0 12px 30px rgba(40,30,120,.2)}
 .bottomcard{bottom:10px}
 .bottomcard>div{flex:1;min-width:0}
@@ -372,9 +367,9 @@ html.dark .coverpick{background:#2A2A46;color:#CFC6FF}
 .switch i{display:block;width:26px;height:26px;border-radius:13px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .15s}
 .switch[aria-checked=true]{background:linear-gradient(135deg,#6D4AFF,#0B7FA8)}
 .switch[aria-checked=true] i{transform:translateX(24px)}
-.maptools{position:absolute;right:12px;bottom:104px;display:flex;flex-direction:column;gap:8px}
+.maptools{position:absolute;right:12px;bottom:178px;display:flex;flex-direction:column;gap:8px}
 .maptools .tool{font-size:22px;font-weight:700}
-.osm{position:absolute;left:14px;bottom:92px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.85);font-size:10px;color:#33314F}
+.osm{align-self:flex-start;padding:1px 6px;border-radius:6px;font-size:10px;color:#55566E}
 .sheet .picklist .person{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:6px 10px;border-radius:20px;text-align:left;box-shadow:none}
 .picklist .person b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .picklist .person .av{width:42px;height:42px;border-radius:15px;flex:none}
@@ -417,7 +412,7 @@ html.dark .coverpick{background:#2A2A46;color:#CFC6FF}
 .qrbox p{font-size:13px;color:#45436A;margin-top:6px}
 .qrbox .link{font-size:12px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .qrbox .gradient{width:100%;margin-top:10px}
-.sosbtn{position:absolute;left:12px;bottom:104px;z-index:2;width:64px;height:64px;border-radius:32px;background:linear-gradient(135deg,#FF4D5E,#C4102B);border:3px solid #fff;color:#fff;font-weight:800;font-size:17px;box-shadow:0 12px 28px rgba(196,16,43,.45)}
+.sosbtn{position:absolute;left:12px;bottom:178px;z-index:2;width:64px;height:64px;border-radius:32px;background:linear-gradient(135deg,#FF4D5E,#C4102B);border:3px solid #fff;color:#fff;font-weight:800;font-size:17px;box-shadow:0 12px 28px rgba(196,16,43,.45)}
 
 /* პასუხი, რეაქციები, ფაილი და ვიდეო */
 .quote{display:block;width:100%;min-width:140px;margin:2px 0 6px;padding:5px 10px;border-radius:12px;border-left:3px solid #6D4AFF;background:rgba(109,74,255,.10);text-align:left;white-space:normal;line-height:1.3;color:inherit}
@@ -507,8 +502,9 @@ html.dark .warn{color:#FFC266}
 html.dark .whois .muted.live{color:#4ADE97}
 html.dark nav a{color:#A9ABC8}
 html.dark nav .on{color:#C5BBFF}
-html.dark :is(.pin small,.osm){background:#202034;color:#ECECF8}
-html.dark .tiles{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9)}
+html.dark :is(.pin small,.whereami small,.pin em,.place em){background:#202034;color:#ECECF8}
+html.dark .osm{color:#A9A9C6}
+html.dark .city{filter:brightness(.5) saturate(.75) hue-rotate(-10deg)}
 html.dark .mapview{background:#1A1A2A}
 html.dark .switch[aria-checked=false]{background:#4A4A66}
 html.dark .dot{border-color:#202034}
@@ -620,3 +616,50 @@ html.dark .bubble.me .poll button.on{border-color:#fff}
 .spacelink.danger{color:#B11E34}
 @media (max-width:359px){.admintabs{margin-left:8px;margin-right:8px}.admintabs button{font-size:11px;padding:0 1px}}
 .scroll>.hint{padding:12px 16px 8px}
+
+/* ---- ილუსტრირებული ქალაქი ---- */
+.map{background:#E2C7A0}
+.city{position:absolute;left:0;top:0;width:1600px;height:2000px;max-width:none;transform-origin:0 0;user-select:none;-webkit-user-select:none;pointer-events:none}
+.pin,.me-dot,.whereami{display:flex;flex-direction:column;align-items:center;gap:2px;width:84px;margin:-60px 0 0 -42px;color:#15142B}
+.drop{position:relative;display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin-bottom:8px;border-radius:50% 50% 50% 0;background:linear-gradient(135deg,#A855F7,#5B21B6);transform:rotate(-45deg);box-shadow:-5px 9px 16px rgba(70,35,10,.45),inset 2px 2px 5px rgba(255,255,255,.35)}
+.drop>*{transform:rotate(45deg)}
+.drop .av{width:38px;height:38px;border-radius:50%;border:2px solid #fff;font-size:16px}
+.me-dot .drop{width:60px;height:60px;background:linear-gradient(135deg,#C084FC,#4C1D95)}
+.me-dot .drop .av{width:46px;height:46px;font-size:19px}
+.me-dot{margin-top:-72px}
+.whereami .drop::after{content:'';width:18px;height:18px;border-radius:50%;background:#F4ECFF}
+.pin small,.whereami small{max-width:96px;padding:0 8px;border-radius:9px;background:#fff;font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 8px rgba(70,35,10,.25)}
+.pin em,.place em{padding:0 7px;border-radius:8px;background:rgba(255,255,255,.92);font-size:10px;font-style:normal;font-weight:700;color:#4C1D95;white-space:nowrap}
+.place{display:flex;flex-direction:column;align-items:center;gap:2px;width:64px;margin:-34px 0 0 -32px}
+.place span{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:#fff;border:2px solid #7C3AED;font-size:19px;box-shadow:0 7px 14px rgba(70,35,10,.35)}
+.servicebar{position:absolute;z-index:2;left:0;right:0;top:0;display:flex;gap:6px;overflow-x:auto;padding:10px 12px 14px;scrollbar-width:none}
+.servicebar::-webkit-scrollbar{display:none}
+.servicebar button,.servicebar a{display:flex;flex:none;min-height:40px;align-items:center;gap:6px;padding:0 14px 0 10px;border-radius:20px;background:rgba(255,255,255,.95);border:1px solid #fff;box-shadow:0 6px 16px rgba(70,35,10,.2);font-size:13px;font-weight:700;color:#33314F;text-decoration:none}
+.servicebar i{font-style:normal;font-size:17px}
+.servicebar button[aria-pressed=true]{background:#4C1D95;border-color:#4C1D95;color:#fff}
+.servicebar .emergency{background:#C4102B;border-color:#fff;color:#fff}
+.whostrip{position:absolute;z-index:1;left:0;right:0;bottom:112px;display:flex;gap:8px;overflow-x:auto;padding:4px 12px;scrollbar-width:none}
+.whostrip::-webkit-scrollbar{display:none}
+.whostrip[hidden],.whostrip:empty{display:none}
+.whostrip button{display:flex;flex:none;align-items:center;gap:8px;padding:4px 14px 4px 4px;border-radius:26px;background:rgba(255,255,255,.95);border:1px solid #fff;box-shadow:0 8px 18px rgba(70,35,10,.22);text-align:left;line-height:1.25}
+.whostrip .av{width:38px;height:38px;border-radius:50%;font-size:15px}
+.whostrip span{display:block}
+.whostrip b{display:block;max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
+.whostrip small{display:block;font-size:11px;color:#55566E;white-space:nowrap}
+.placespanel{position:absolute;z-index:3;left:8px;right:8px;bottom:8px;display:flex;flex-direction:column;gap:4px;max-height:52%;padding:10px 10px 6px;border-radius:26px;background:rgba(255,255,255,.97);border:1px solid #fff;box-shadow:0 12px 30px rgba(70,35,10,.3)}
+.placespanel[hidden]{display:none}
+.placehead{display:flex;align-items:center;justify-content:space-between;padding-left:8px;font-size:16px}
+.placehead button{display:flex;width:40px;height:40px;align-items:center;justify-content:center;border-radius:14px;background:#F1EFFF;color:#5443D6}
+.placelist{display:flex;flex-direction:column;gap:4px;overflow-y:auto;min-height:0}
+.placerow{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 8px;border-radius:18px;background:#F6F4FF}
+.placeinfo{flex:1;min-width:0;min-height:44px;text-align:left}
+.placeinfo b{display:block;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.placeinfo small{display:block;font-size:12px;color:#55566E;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.go{flex:none;min-height:40px;padding:0 16px;border-radius:20px;background:linear-gradient(135deg,#6D4AFF,#0B7FA8);color:#fff;font-weight:700;font-size:13px}
+.mapview.listing .sosbtn{bottom:calc(52% + 16px)}
+.mapview.listing .maptools{display:none}
+html.dark :is(.servicebar button,.servicebar a:not(.emergency),.whostrip button,.placespanel){background:#202034;border-color:rgba(255,255,255,.1);color:#ECECF8}
+html.dark .servicebar button[aria-pressed=true]{background:#6D28D9;color:#fff}
+html.dark :is(.whostrip small,.placeinfo small){color:#A9A9C6}
+html.dark .placerow{background:#2A2A46}
+html.dark .placehead button{background:#2A2A46;color:#CFC6FF}

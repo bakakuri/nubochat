@@ -976,21 +976,23 @@ html.dark :is(.adrow small,.pickrow small){color:#A9A9C6}
 html.dark .admark{background:#33334F}
 
 /* ---- ჩათების სია: 3D ბარათები ---- */
-.chatlist,.results{gap:15px;padding-bottom:16px}
+.chatlist,.results{gap:7px;padding-bottom:10px}
 .results .label,.results .seeall{margin-bottom:-2px}
-/* ძებნის გვერდის ბარათები იგივე მოცულობით */
-.results .person,.results .hit{border:1.5px solid rgba(255,255,255,.98);background:linear-gradient(160deg,#fff,#F3F1FF);box-shadow:inset 0 1px 0 #fff,0 5px 0 #CFC7F7,0 16px 26px -2px rgba(76,60,170,.3),0 3px 7px rgba(76,60,170,.12);transition:translate .14s,scale .18s,box-shadow .14s}
-.results .person:active,.results .hit:active{translate:0 3px;box-shadow:inset 0 1px 0 #fff,0 2px 0 #CFC7F7,0 6px 12px rgba(76,60,170,.2)}
+/* ძებნის გვერდის ბარათებიც ასევე */
+.results .person,.results .hit{border:1px solid rgba(255,255,255,.98);border-radius:20px;background:linear-gradient(160deg,#fff,#F7F6FF);box-shadow:0 1px 2px rgba(76,60,170,.10),0 4px 10px rgba(76,60,170,.09);transition:scale .18s}
+.results .person:active,.results .hit:active{scale:.98}
 .swiperow{position:relative;flex:none;perspective:700px}
-:is(.chatlist,.results) .chat{position:relative;z-index:1;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;border:1.5px solid rgba(255,255,255,.98);box-shadow:inset 0 1px 0 #fff,0 5px 0 #CFC7F7,0 16px 26px -2px rgba(76,60,170,.34),0 3px 7px rgba(76,60,170,.14);transition:transform .22s,translate .14s,scale .18s,box-shadow .14s}
-:is(.chatlist,.results) .chat:not(.unread){background:linear-gradient(160deg,#fff,#F3F1FF)}
-:is(.chatlist,.results) .chat.many:not(.unread){background:linear-gradient(160deg,#F4FFFC,#DEF6F0);border-color:rgba(16,150,130,.3);box-shadow:inset 0 1px 0 #fff,0 5px 0 #9FD8CC,0 16px 26px -2px rgba(15,118,110,.32),0 3px 7px rgba(15,118,110,.14)}
-:is(.chatlist,.results) .chat.unread{border-color:rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 0 #3B2BA3,0 17px 28px -2px rgba(90,60,230,.5)}
-:is(.chatlist,.results) .chat.many.unread{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 0 #08536A,0 17px 28px -2px rgba(15,118,110,.46)}
-:is(.chatlist,.results) .chat:active{translate:0 3px;box-shadow:inset 0 1px 0 #fff,0 1px 0 #D5CEF8,0 6px 12px rgba(80,70,180,.18)}
-:is(.chatlist,.results) .chat .av{box-shadow:0 4px 9px rgba(60,45,160,.28)}
-@media (hover:hover){:is(.chatlist,.results) .chat:hover{scale:1.015}}
-.swiperow .under{position:absolute;inset:0;display:flex;align-items:center;padding:0 26px;border-radius:24px;color:#fff;opacity:0;pointer-events:none}
+:is(.chatlist,.results) .chat{position:relative;z-index:1;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;min-height:64px;padding:7px 12px 7px 8px;border-radius:20px;border:1px solid rgba(255,255,255,.98);box-shadow:0 1px 2px rgba(76,60,170,.10),0 4px 10px rgba(76,60,170,.09);transition:transform .22s,scale .18s,box-shadow .18s}
+:is(.chatlist,.results) .chat:not(.unread){background:linear-gradient(160deg,#fff,#F7F6FF)}
+:is(.chatlist,.results) .chat.many:not(.unread){background:linear-gradient(160deg,#F6FFFD,#E7F8F4);border-color:rgba(16,150,130,.22);box-shadow:0 1px 2px rgba(15,118,110,.10),0 4px 10px rgba(15,118,110,.09)}
+:is(.chatlist,.results) .chat.unread{border-color:rgba(255,255,255,.7);box-shadow:0 5px 12px rgba(90,60,230,.24)}
+:is(.chatlist,.results) .chat.many.unread{box-shadow:0 5px 12px rgba(15,118,110,.24)}
+:is(.chatlist,.results) .chat.many{padding-left:14px}
+:is(.chatlist,.results) .chat:active{scale:.98;box-shadow:0 1px 3px rgba(76,60,170,.12)}
+:is(.chatlist,.results) .chat .av{width:46px;height:46px;border-radius:16px}
+:is(.chatlist,.results) .chat .pair{width:46px;height:46px}
+:is(.chatlist,.results) .chat .pair .av{width:31px;height:31px;border-radius:16px}
+.swiperow .under{position:absolute;inset:0;display:flex;align-items:center;padding:0 26px;border-radius:20px;color:#fff;opacity:0;pointer-events:none}
 .swiperow .under svg{width:26px;height:26px;transition:scale .15s}
 .swiperow .under.mute{justify-content:flex-start;background:linear-gradient(135deg,#F59E0B,#D97706)}
 .swiperow .under.box{justify-content:flex-end;background:linear-gradient(135deg,#6D4AFF,#4B3BC4)}
@@ -1006,7 +1008,7 @@ html.dark .admark{background:#33334F}
 .pullhint svg{width:22px;height:22px;transition:scale .15s}
 .pullhint.armed{color:#0B6680}
 .pullhint.armed svg{scale:1.35}
-.folder{display:flex;align-items:center;gap:12px;margin:12px 14px 2px;padding:10px 14px 10px 10px;border-radius:24px;border:1.5px dashed rgba(109,74,255,.5);background:linear-gradient(160deg,#F1EDFF,#E4F4FF);color:#15142B;box-shadow:0 4px 0 #C9C0F6,0 12px 20px rgba(80,70,180,.16);animation:folder-in .35s cubic-bezier(.2,.9,.3,1.3)}
+.folder{display:flex;align-items:center;gap:12px;margin:12px 14px 2px;padding:10px 14px 10px 10px;border-radius:24px;border:1.5px dashed rgba(109,74,255,.5);background:linear-gradient(160deg,#F1EDFF,#E4F4FF);color:#15142B;box-shadow:0 4px 10px rgba(76,60,170,.10);animation:folder-in .35s cubic-bezier(.2,.9,.3,1.3)}
 .folder[hidden]{display:none}
 .folder .tile{width:48px;height:48px}
 .folder .mid{flex:1;min-width:0}
@@ -1015,13 +1017,7 @@ html.dark .admark{background:#33334F}
 @keyframes folder-in{from{opacity:0;translate:0 -14px}}
 .toast.undo{display:flex;align-items:center;gap:14px;white-space:nowrap}
 .toast.undo button{min-height:32px;font-weight:700;color:#B9A8FF}
-/* სქალა: ქვემოდან ამომავალი ბარათი ოდნავ იზრდება */
-@supports (animation-timeline:view()){
-  .chatlist .swiperow{animation:cardview linear both;animation-timeline:view();animation-range:entry 0% entry 100%}
-}
-@keyframes cardview{from{scale:.88;opacity:.55}to{scale:1;opacity:1}}
-@media (prefers-reduced-motion:reduce){.chatlist .swiperow{animation:none}}
-html.dark .results .person,html.dark .results .hit{background:linear-gradient(160deg,#2A2A45,#1F1F35);border-color:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 5px 0 #0A0A14,0 14px 22px rgba(0,0,0,.45)}
+html.dark .results .person,html.dark .results .hit{background:linear-gradient(160deg,#2A2A45,#1F1F35);border-color:rgba(255,255,255,.12);box-shadow:0 4px 10px rgba(0,0,0,.35)}
 
 /* ---- მიმაგრების მენიუ ---- */
 .attach{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:8px 4px 10px}
@@ -1078,10 +1074,10 @@ html.dark .results .person,html.dark .results .hit{background:linear-gradient(16
 .game .soon{position:absolute;left:0;right:0;top:12px;padding:4px 2px;background:rgba(21,20,43,.74);color:#fff;font-size:10px;font-weight:700;letter-spacing:.02em;rotate:-9deg;scale:1.08}
 @media (prefers-reduced-motion:reduce){.locmap i,.folder,.composer .recbtn.flip svg{animation:none}.note-video,.chatlist .chat{transition:none}}
 
-html.dark .chatlist .chat:not(.unread){background:linear-gradient(160deg,#2A2A45,#1F1F35);border-color:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 4px 0 #0A0A14,0 12px 20px rgba(0,0,0,.4)}
-html.dark .chatlist .chat.many:not(.unread){background:linear-gradient(160deg,#17443F,#102F30);border-color:rgba(45,212,191,.28)}
-html.dark .chatlist .chat.unread{box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 5px 0 #1E1660,0 14px 26px rgba(0,0,0,.45)}
-html.dark .folder{background:linear-gradient(160deg,#2A2750,#16303F);color:#ECECF8;box-shadow:0 4px 0 #0A0A14}
+html.dark :is(.chatlist,.results) .chat:not(.unread){background:linear-gradient(160deg,#2A2A45,#1F1F35);border-color:rgba(255,255,255,.12);box-shadow:0 4px 10px rgba(0,0,0,.35)}
+html.dark :is(.chatlist,.results) .chat.many:not(.unread){background:linear-gradient(160deg,#17443F,#102F30);border-color:rgba(45,212,191,.28)}
+html.dark :is(.chatlist,.results) .chat.unread{box-shadow:0 5px 12px rgba(0,0,0,.4)}
+html.dark .folder{background:linear-gradient(160deg,#2A2750,#16303F);color:#ECECF8;box-shadow:0 4px 10px rgba(0,0,0,.35)}
 html.dark .folder .mid span{color:#A9ABC8}
 html.dark .pullhint{color:#C5BBFF}
 html.dark .toast.undo button{color:#5443D6}

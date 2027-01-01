@@ -5,10 +5,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
-const FILE_MAX = 25 * 1024 * 1024;
-const DAILY_MAX = 200 * 1024 * 1024;
+// ჩატში ფაილის ზომა შეზღუდული არ არის — მხოლოდ დისკზე თავისუფალი ადგილით.
 const DISK_RESERVE = 1024 * 1024 * 1024; // ამდენი ყოველთვის თავისუფალი რჩება
 const PIN_MAX = 5;
+const MUTE_HOURS = [1, 8, 168];
+const NOTE_MAX_SEC = 60; // მრგვალი ვიდეო-შეტყობინება
 
 module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile, photos }) => {
   const FILES = path.join(data, 'files');
@@ -22,12 +23,17 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
   column('messages', 'file', 'TEXT');
   column('messages', 'file_name', 'TEXT');
   column('messages', 'file_size', 'INTEGER');
+  column('messages', 'round', 'INTEGER');
+  column('messages', 'lat', 'REAL');
+  column('messages', 'lng', 'REAL');
   column('users', 'seen', 'INTEGER');
   column('users', 'hide_status', 'INTEGER');
   db.exec(`CREATE TABLE IF NOT EXISTS reactions(message_id INTEGER NOT NULL, user_id INTEGER NOT NULL, emoji TEXT NOT NULL,
       created INTEGER NOT NULL, PRIMARY KEY(message_id, user_id));
     CREATE TABLE IF NOT EXISTS chat_prefs(user_id INTEGER NOT NULL, chat TEXT NOT NULL, pinned INTEGER, muted INTEGER, PRIMARY KEY(user_id, chat));
     CREATE INDEX IF NOT EXISTS msg_file ON messages(file);`);
+  column('chat_prefs', 'muted_until', 'INTEGER'); // NULL — სამუდამოდ
+  column('chat_prefs', 'archived', 'INTEGER');
 
   const removeAttachment = (name) => { if (name) fs.rm(path.join(FILES, name), { force: true }, () => {}); };
   // წაშლილი წერილების და ჩატების ნარჩენები.
@@ -68,13 +74,21 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
   }
 
   // ---- ჩათის პარამეტრები ----
-  const prefs = (userId) => new Map(q('SELECT chat, pinned, muted FROM chat_prefs WHERE user_id = ?').all(userId).map((p) => [p.chat, p]));
-  const isMuted = (userId, chat) => !!q('SELECT 1 FROM chat_prefs WHERE user_id = ? AND chat = ? AND muted IS NOT NULL').get(userId, chat);
+  // ვადაგასული დადუმება აღარ ითვლება.
+  const live = (p) => (p && p.muted && p.muted_until && p.muted_until <= Date.now() ? { ...p, muted: null, muted_until: null } : p);
+  const READ = 'SELECT chat, pinned, muted, muted_until, archived FROM chat_prefs WHERE user_id = ?';
+  const prefs = (userId) => new Map(q(READ).all(userId).map((p) => [p.chat, live(p)]));
+  const pref = (userId, chat) => live(q(`${READ} AND chat = ?`).get(userId, chat));
+  const isMuted = (userId, chat) => !!pref(userId, chat)?.muted;
+  const isArchived = (userId, chat) => !!pref(userId, chat)?.archived;
+  const freeBytes = () => { const disk = fs.statfsSync(FILES); return Math.max(0, disk.bavail * disk.bsize - DISK_RESERVE); };
 
   // ---- ფაილის ატვირთვა: პირდაპირ დისკზე ----
-  function receive(req, temp, max = FILE_MAX, tooBig = 'ფაილი 25 MB-ზე დიდია') {
+  function receive(req, temp, max = freeBytes(), tooBig = 'სერვერზე ადგილი აღარ არის') {
     return new Promise((resolve, reject) => {
       const out = fs.createWriteStream(temp);
+      // დიდ ფაილს დრო სჭირდება; წყდება მხოლოდ მაშინ, თუ 2 წუთი აღარაფერი მოდის.
+      req.setTimeout(120000, () => req.destroy());
       let size = 0;
       const head = [];
       const fail = (e) => { req.unpipe?.(); out.destroy(); fs.rm(temp, { force: true }, () => {}); reject(e); };
@@ -85,7 +99,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
         if (size > max) return fail(new Fail(413, tooBig));
         if (!out.write(chunk)) { req.pause(); out.once('drain', () => req.resume()); }
       });
-      req.on('end', () => { if (!out.destroyed) out.end(() => resolve({ size, head: Buffer.concat(head) })); });
+      req.on('end', () => { req.socket?.setTimeout(0); if (!out.destroyed) out.end(() => resolve({ size, head: Buffer.concat(head) })); });
       req.on('aborted', () => fail(new Fail(400, 'ატვირთვა შეწყდა')));
       req.on('error', fail);
       out.on('error', fail);
@@ -127,22 +141,15 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
       const to = target(me, b.to, b.group);
       if (to.user) safety.allow(me.id, to.user.id);
       limit(`msg:${me.id}`, 30, 10000);
-      if (msg.file) {
-        limit(`file:${me.id}`, 30, 600000);
-        const today = q('SELECT COALESCE(SUM(file_size), 0) AS n FROM messages WHERE sender = ? AND created > ?').get(me.id, Date.now() - 86400000).n;
-        if (today + msg.file_size > DAILY_MAX) throw new Fail(429, 'დღეში 200 MB-ზე მეტის გაგზავნა არ შეიძლება');
-        const disk = fs.statfsSync(FILES);
-        if (disk.bavail * disk.bsize < DISK_RESERVE + msg.file_size) throw new Fail(507, 'სერვერზე ადგილი აღარ არის');
-      }
-      // ფაილი კოპირდება: ორიგინალის წაშლა გადაგზავნილს არ უნდა აფუჭებდეს.
+      // მყარი ბმული: ადგილს არ იკავებს, ორიგინალის წაშლა კი გადაგზავნილს არ აფუჭებს.
       const copy = (dir, name) => {
         if (!name) return null;
         const next = `${crypto.randomBytes(16).toString('hex')}${path.extname(name)}`;
-        fs.copyFileSync(path.join(dir, name), path.join(dir, next));
+        fs.linkSync(path.join(dir, name), path.join(dir, next));
         return next;
       };
       return send(res, 200, { message: saveMessage(me, to, { body: msg.body, photo: copy(photos, msg.photo), voice: copy(photos, msg.voice), dur: msg.dur,
-        file: copy(FILES, msg.file), file_name: msg.file_name, file_size: msg.file_size, forwarded: 1 }) });
+        file: copy(FILES, msg.file), file_name: msg.file_name, file_size: msg.file_size, round: msg.round, lat: msg.lat, lng: msg.lng, forwarded: 1 }) });
     }
 
     if (route === 'POST /api/typing') {
@@ -177,17 +184,21 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
       const to = target(me, b.with, b.group);
       const chat = to.room ? `g${to.room.id}` : String(to.user.id);
       limit(`prefs:${me.id}`, 60, 60000);
-      const old = q('SELECT pinned, muted FROM chat_prefs WHERE user_id = ? AND chat = ?').get(me.id, chat) || {};
+      const old = pref(me.id, chat) || {};
       const next = (key) => (b[key] === undefined ? old[key] ?? null : b[key] ? old[key] ?? Date.now() : null);
-      const pinned = next('pinned');
+      const archived = next('archived');
+      const pinned = archived ? null : next('pinned'); // დაარქივებული ჩატი დაპინული ვერ იქნება
       const muted = next('muted');
+      let until = muted ? old.muted_until ?? null : null;
+      if (b.muted !== undefined && muted) until = MUTE_HOURS.includes(b.hours) ? Date.now() + b.hours * 3600000 : null;
       if (pinned && !old.pinned && q('SELECT COUNT(*) AS n FROM chat_prefs WHERE user_id = ? AND pinned IS NOT NULL').get(me.id).n >= PIN_MAX) {
         throw new Fail(400, 'მაქსიმუმ 5 ჩათის დაპინვა შეიძლება');
       }
-      if (pinned || muted) q('INSERT OR REPLACE INTO chat_prefs(user_id, chat, pinned, muted) VALUES(?,?,?,?)').run(me.id, chat, pinned, muted);
-      else q('DELETE FROM chat_prefs WHERE user_id = ? AND chat = ?').run(me.id, chat);
+      if (pinned || muted || archived) {
+        q('INSERT OR REPLACE INTO chat_prefs(user_id, chat, pinned, muted, muted_until, archived) VALUES(?,?,?,?,?,?)').run(me.id, chat, pinned, muted, until, archived);
+      } else q('DELETE FROM chat_prefs WHERE user_id = ? AND chat = ?').run(me.id, chat);
       push(me.id, 'group', { id: 0 }); // სიები განახლდეს
-      return send(res, 200, { pinned: !!pinned, muted: !!muted });
+      return send(res, 200, { pinned: !!pinned, muted: !!muted, until, archived: !!archived });
     }
 
     if (route === 'POST /api/files') {
@@ -195,19 +206,19 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
       if (to.user) safety.allow(me.id, to.user.id);
       limit(`file:${me.id}`, 30, 600000);
       const declared = Number(req.headers['content-length']) || 0;
-      if (declared > FILE_MAX) throw new Fail(413, 'ფაილი 25 MB-ზე დიდია');
-      const today = q('SELECT COALESCE(SUM(file_size), 0) AS n FROM messages WHERE sender = ? AND created > ?').get(me.id, Date.now() - 86400000).n;
-      if (today + declared > DAILY_MAX) throw new Fail(429, 'დღეში 200 MB-ზე მეტის გაგზავნა არ შეიძლება');
-      const disk = fs.statfsSync(FILES);
-      if (disk.bavail * disk.bsize < DISK_RESERVE + declared) throw new Fail(507, 'სერვერზე ადგილი აღარ არის');
+      if (declared > freeBytes()) throw new Fail(507, 'სერვერზე ადგილი აღარ არის');
       const name = String(url.searchParams.get('name') || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069/\\]+/g, ' ').trim().slice(-100) || 'file';
       const temp = path.join(FILES, `${crypto.randomBytes(16).toString('hex')}.part`);
       const { size, head } = await receive(req, temp);
       if (!size) { fs.rmSync(temp, { force: true }); throw new Fail(400, 'ფაილი ცარიელია'); }
-      const file = `${crypto.randomBytes(16).toString('hex')}.${videoType(name, head)}`;
+      const kind = videoType(name, head);
+      const round = url.searchParams.get('round') === '1' ? 1 : null;
+      if (round && kind === 'bin') { fs.rmSync(temp, { force: true }); throw new Fail(400, 'ვიდეოს ფორმატი ვერ ვიცანი'); }
+      const dur = round ? Math.min(NOTE_MAX_SEC, Math.max(1, Math.round(Number(url.searchParams.get('dur')) || 1))) : null;
+      const file = `${crypto.randomBytes(16).toString('hex')}.${kind}`;
       fs.renameSync(temp, path.join(FILES, file));
       const reply = url.searchParams.get('reply');
-      return send(res, 200, { message: saveMessage(me, to, { file, file_name: name, file_size: size, reply }) });
+      return send(res, 200, { message: saveMessage(me, to, { file, file_name: name, file_size: size, round, dur, reply }) });
     }
 
     const media = req.method === 'GET' && /^\/api\/files\/([a-f0-9]{32}\.(mp4|webm|bin))$/.exec(url.pathname);
@@ -225,5 +236,5 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
     return false;
   }
 
-  return { handle, receive, presence, status, prefs, isMuted, removeAttachment, prune, REACTIONS };
+  return { handle, receive, presence, status, prefs, isMuted, isArchived, removeAttachment, prune, REACTIONS };
 };

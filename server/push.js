@@ -54,7 +54,8 @@ async function accessToken(service) {
 }
 
 // აბრუნებს ტოკენებს, რომლებიც აღარ მოქმედებს და უნდა წაიშალოს.
-async function send(tokens, { title, body, chat }) {
+// app: ახალ აპს მხოლოდ data მიდის და შეტყობინებას თვითონ აწყობს (ღილაკებით).
+async function send(tokens, { title, body, chat, app }) {
   const setup = load();
   if (!setup || !tokens.length) return [];
   const auth = await accessToken(setup.service);
@@ -63,7 +64,11 @@ async function send(tokens, { title, body, chat }) {
     const res = await fetch(`${FCM}/v1/projects/${setup.config.projectId}/messages:send`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: {
+      body: JSON.stringify({ message: app ? {
+        token,
+        data: { chat, title, body, ...app },
+        android: { priority: 'HIGH' },
+      } : {
         token,
         notification: { title, body },
         data: { chat },

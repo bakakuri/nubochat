@@ -1,6 +1,6 @@
 'use strict';
-// ---- Nubo-ს საკუთარი სივრცეები: ვიდეო, ფილმები, უცხო ენები, საერთო ჩატი ----
-const NUBO_SPACES = [['video', '🎬', 'ვიდეოები'], ['cinema', '🍿', 'ფილმები'], ['lang', '🌍', 'უცხო ენები'], ['lounge', '💬', 'საერთო ჩატი']];
+// ---- Nubo-ს საკუთარი სივრცეები: ვიდეო, ფილმები, უცხო ენები, საერთო ჩატი, თამაშები ----
+const NUBO_SPACES = [['video', '🎬', 'ვიდეოები'], ['cinema', '🍿', 'ფილმები'], ['lang', '🌍', 'უცხო ენები'], ['lounge', '💬', 'საერთო ჩატი'], ['games', '🎲', 'თამაშები']];
 const nuboPost = (path, body) => api(`/api/nubo/${path}`, { method: 'POST', body });
 const nuboRun = (fn) => async () => { try { await fn(); } catch (e) { toast(e.message); } };
 const openChannel = async (channelId) => {
@@ -63,7 +63,23 @@ async function nuboScreen(id, section, arg) {
   if (section === 'film') return filmScreen(id, Number(arg));
   if (section === 'collection') return collectionScreen(id, Number(arg));
   if (section === 'lounge') return loungeScreen(id);
+  if (section === 'games') return gamesScreen();
   return arg ? topicScreen(id, arg) : langScreen(id);
+}
+
+// ---- თამაშები: სამაგიდო თამაშების ვიტრინა (ჯერ არცერთი არ იხსნება) ----
+const BOARD_GAMES = [
+  ['♟️', 'ჭადრაკი'], ['⚫', 'შაში'], ['🎲', 'ნარდი'], ['⚅', 'დომინო'], ['❌', 'იქს-ნოლი'], ['🔴', 'ოთხი ზედიზედ'],
+  ['⚪', 'გო'], ['🟢', 'რევერსი'], ['⭕', 'ხუთი ზედიზედ'], ['🎯', 'ლუდო'], ['🚢', 'ზღვის ბრძოლა'], ['🐍', 'კიბეები და გველები'],
+  ['🕳️', 'მანკალა'], ['🀄', 'მაჯონგი'], ['🃏', 'ჯოკერი'], ['♠️', 'ბურა'], ['🔤', 'სიტყვების თამაში'], ['🕵️', 'მაფია'],
+  ['❓', 'ვიქტორინა'], ['🎨', 'დახატე და გამოიცანი'], ['🏯', 'შოგი'], ['🐘', 'სიანცი'], ['🔢', 'სუდოკუ დუელი'], ['🧠', 'მეხსიერების ბარათები'],
+];
+function gamesScreen() {
+  app.replaceChildren(subhead('#/spaces', t('თამაშები')), el('div', { className: 'scroll' },
+    el('p', { className: 'hint' }, t('სამაგიდო თამაშები მეგობრებთან — სათითაოდ დაემატება.')),
+    el('div', { className: 'games' }, ...BOARD_GAMES.map(([mark, name]) => el('div', { className: 'game', 'aria-disabled': 'true' },
+      el('i', { 'aria-hidden': 'true' }, mark), el('b', {}, t(name)), el('span', { className: 'soon' }, t('მალე დაემატება')))))), nav('spaces'));
+  view = {};
 }
 
 // ---- საერთო ჩატი ----

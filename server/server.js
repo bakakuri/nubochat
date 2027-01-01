@@ -27,7 +27,7 @@ const PUBLIC = path.join(__dirname, '..', 'public');
 const DAY = 86400000;
 const SESSION_DAYS = 30;
 const GROUP_MAX = 50;
-const VOICE_MAX_SEC = 120;
+const VOICE_MAX_SEC = 3600;
 fs.mkdirSync(PHOTOS, { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA, 'nubo.db'));
@@ -74,6 +74,7 @@ if (db.prepare('PRAGMA user_version').get().user_version < 2) {
 }
 if (!q('PRAGMA table_info(users)').all().some((c) => c.name === 'recovery')) db.exec('ALTER TABLE users ADD COLUMN recovery TEXT');
 if (!q('PRAGMA table_info(push_tokens)').all().some((c) => c.name === 'lang')) db.exec('ALTER TABLE push_tokens ADD COLUMN lang TEXT');
+if (!q('PRAGMA table_info(push_tokens)').all().some((c) => c.name === 'actions')) db.exec('ALTER TABLE push_tokens ADD COLUMN actions INTEGER');
 db.exec(`
 CREATE INDEX IF NOT EXISTS msg_group ON messages(group_id, id);
 CREATE INDEX IF NOT EXISTS msg_voice ON messages(voice);
@@ -137,6 +138,9 @@ function readBody(req, max) {
     const parts = [];
     let size = 0;
     let over = false;
+    const slow = setTimeout(() => req.destroy(), 300000); // გაჭედილი ატვირთვა არ რჩება სამუდამოდ
+    req.on('end', () => clearTimeout(slow));
+    req.on('close', () => clearTimeout(slow));
     req.on('data', (c) => {
       size += c.length;
       if (size > max) over = true; else parts.push(c);
@@ -183,7 +187,7 @@ function room(id, meId) {
 const target = (me, to, group) => (Number(group) ? { room: room(Number(group), me.id) } : { user: peer(Number(to), me.id) });
 
 const MSG = `SELECT m.id, m.sender, m.recipient, m.group_id, m.body, m.photo, m.voice, m.dur, m.created, m.read_at,
-  m.edited, m.deleted, m.deleted_by, m.forwarded, (SELECT name FROM users WHERE id = m.deleted_by) AS deleted_name, m.reply_to, m.file, m.file_name, m.file_size, u.name AS sender_name FROM messages m JOIN users u ON u.id = m.sender`;
+  m.round, m.lat, m.lng, m.edited, m.deleted, m.deleted_by, m.forwarded, (SELECT name FROM users WHERE id = m.deleted_by) AS deleted_name, m.reply_to, m.file, m.file_name, m.file_size, u.name AS sender_name FROM messages m JOIN users u ON u.id = m.sender`;
 const getMessage = (id) => q(`${MSG} WHERE m.id = ?`).get(id);
 const memberIds = (roomId) => q('SELECT user_id FROM members WHERE room_id = ?').all(roomId).map((r) => r.user_id);
 function audience(msg) {
@@ -194,7 +198,7 @@ function audience(msg) {
 }
 // რას ხედავს კონკრეტული ადამიანი: ციტატა და რეაქციები დამბლოკავის და ახალი წევრის გათვალისწინებით.
 const hiddenAt = (id, viewer) => q('SELECT created FROM hidden_messages WHERE user_id = ? AND message_id = ?').get(viewer, id)?.created;
-const BLANK = { body: '', photo: null, voice: null, dur: null, file: null, file_name: null, file_size: null, edited: null, forwarded: null };
+const BLANK = { body: '', photo: null, voice: null, dur: null, file: null, file_name: null, file_size: null, round: null, lat: null, lng: null, edited: null, forwarded: null };
 function view(msg, viewer) {
   const { reply_to, deleted_by, deleted_name, ...out } = msg;
   out.reply = null;
@@ -210,7 +214,7 @@ function view(msg, viewer) {
     else {
       const hidden = msg.group_id && (safety.hasBlocked(viewer, r.sender)
         || q('SELECT 1 FROM members WHERE room_id = ? AND user_id = ? AND since_id >= ?').get(msg.group_id, viewer, r.id));
-      const kind = r.photo ? 'photo' : r.voice ? 'voice' : r.file ? (r.file.endsWith('.bin') ? 'file' : 'video') : 'text';
+      const kind = r.photo ? 'photo' : r.voice ? 'voice' : r.round ? 'round' : r.lat !== null ? 'location' : r.file ? (r.file.endsWith('.bin') ? 'file' : 'video') : 'text';
       if (!hidden) out.reply = { id: r.id, sender: r.sender, name: r.sender_name, kind, body: kind === 'file' ? r.file_name : r.body.slice(0, 120) };
     }
   }
@@ -232,54 +236,65 @@ function quoted(me, to, id) {
   return same ? m.id : null;
 }
 
-function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null, file = null, file_name = null, file_size = null, reply = null, forwarded = null, attach = null }) {
-  const r = q('INSERT INTO messages(sender, recipient, group_id, body, photo, voice, dur, file, file_name, file_size, reply_to, forwarded, created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(me.id, to.user ? to.user.id : 0, to.room ? to.room.id : null, body, photo, voice, dur, file, file_name, file_size, quoted(me, to, reply), forwarded, Date.now());
+function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null, file = null, file_name = null, file_size = null, reply = null, forwarded = null, round = null, lat = null, lng = null, urgent = false, attach = null }) {
+  const r = q('INSERT INTO messages(sender, recipient, group_id, body, photo, voice, dur, file, file_name, file_size, reply_to, forwarded, round, lat, lng, created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(me.id, to.user ? to.user.id : 0, to.room ? to.room.id : null, body, photo, voice, dur, file, file_name, file_size, quoted(me, to, reply), forwarded, round, lat, lng, Date.now());
   const msg = getMessage(r.lastInsertRowid);
   attach?.(msg.id); // დამატებითი მონაცემი (გამოკითხვა) გაგზავნამდე
   broadcast('message', msg);
-  notify(me, to, msg).catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message));
+  notify(me, to, msg, urgent).catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message));
   return view(msg, me.id);
 }
 
 // ტელეფონის შეტყობინება. ტექსტი განზრახ არ იგზავნება Google-ის გავლით.
-const NOTES = { // [ფოტო, ხმოვანი, ტექსტი, ზარი, ვიდეო, ფაილი]
-  ka: ['ახალი ფოტო', 'ხმოვანი შეტყობინება', 'ახალი შეტყობინება', 'შემომავალი ზარი', 'ახალი ვიდეო', 'ახალი ფაილი'],
-  en: ['New photo', 'Voice message', 'New message', 'Incoming call', 'New video', 'New file'],
-  ru: ['Новое фото', 'Голосовое сообщение', 'Новое сообщение', 'Входящий звонок', 'Новое видео', 'Новый файл'],
-  de: ['Neues Foto', 'Sprachnachricht', 'Neue Nachricht', 'Eingehender Anruf', 'Neues Video', 'Neue Datei'],
+const NOTES = { // [ფოტო, ხმოვანი, ტექსტი, ზარი, ვიდეო, ფაილი, ვიდეო-შეტყობინება, მდებარეობა]
+  ka: ['ახალი ფოტო', 'ხმოვანი შეტყობინება', 'ახალი შეტყობინება', 'შემომავალი ზარი', 'ახალი ვიდეო', 'ახალი ფაილი', 'ვიდეო შეტყობინება', 'მდებარეობა'],
+  en: ['New photo', 'Voice message', 'New message', 'Incoming call', 'New video', 'New file', 'Video message', 'Location'],
+  ru: ['Новое фото', 'Голосовое сообщение', 'Новое сообщение', 'Входящий звонок', 'Новое видео', 'Новый файл', 'Видеосообщение', 'Геопозиция'],
+  de: ['Neues Foto', 'Sprachnachricht', 'Neue Nachricht', 'Eingehender Anruf', 'Neues Video', 'Neue Datei', 'Videonachricht', 'Standort'],
 };
-async function notify(from, to, msg) {
-  // Nubo-ს არხებში ტელეფონის შეტყობინება არ მიდის: ხალხი ბევრია.
-  if (to.room && q('SELECT official FROM rooms WHERE id = ?').get(to.room.id)?.official) return;
-  const kind = msg.photo ? 0 : msg.voice ? 1 : msg.file ? (msg.file.endsWith('.bin') ? 5 : 4) : 2;
-  for (const userId of audience(msg)) {
-    if (userId === from.id || extras.isMuted(userId, to.room ? `g${to.room.id}` : String(from.id))) continue;
-    const rows = q(`SELECT p.token, p.lang FROM push_tokens p JOIN sessions s ON s.token = p.session
-                    WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now());
-    for (const lang of Object.keys(NOTES)) { // თითოეულ ტელეფონს თავის ენაზე
-      const tokens = rows.filter((r) => (NOTES[r.lang] ? r.lang : 'ka') === lang).map((r) => r.token);
+// ტელეფონის შეტყობინების ღილაკები: [პასუხი, წაკითხულად, დადუმება, ველის წარწერა, ვერ გაიგზავნა]
+const BUTTONS = {
+  ka: ['პასუხი', 'წაკითხულად', 'დადუმება 8 სთ', 'დაწერე პასუხი', 'ვერ გაიგზავნა'],
+  en: ['Reply', 'Mark as read', 'Mute 8 h', 'Type a reply', 'Not sent'],
+  ru: ['Ответить', 'Прочитано', 'Без звука 8 ч', 'Введите ответ', 'Не отправлено'],
+  de: ['Antworten', 'Gelesen', '8 Std. stumm', 'Antwort schreiben', 'Nicht gesendet'],
+};
+// თითო ტელეფონს თავის ენაზე; ახალ აპს (actions) ღილაკებიანი შეტყობინება ეწყობა.
+async function deliver(userId, make) {
+  const rows = q(`SELECT p.token, p.lang, p.actions FROM push_tokens p JOIN sessions s ON s.token = p.session
+                  WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now());
+  for (const lang of Object.keys(NOTES)) {
+    for (const actions of [false, true]) {
+      const tokens = rows.filter((r) => (NOTES[r.lang] ? r.lang : 'ka') === lang && !!r.actions === actions).map((r) => r.token);
       if (!tokens.length) continue;
-      const what = NOTES[lang][kind];
-      const note = to.room
-        ? { title: to.room.name, body: `${from.name}: ${what}`, chat: `g${to.room.id}` }
-        : { title: from.name, body: what, chat: String(from.id) };
-      const dead = await fcm.send(tokens, note);
+      const dead = await fcm.send(tokens, make(lang, actions));
       for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
     }
+  }
+}
+async function notify(from, to, msg, urgent = false) {
+  // Nubo-ს არხებში ტელეფონის შეტყობინება არ მიდის: ხალხი ბევრია.
+  if (to.room && q('SELECT official FROM rooms WHERE id = ?').get(to.room.id)?.official) return;
+  const kind = msg.photo ? 0 : msg.voice ? 1 : msg.round ? 6 : msg.lat !== null ? 7 : msg.file ? (msg.file.endsWith('.bin') ? 5 : 4) : 2;
+  const chat = to.room ? `g${to.room.id}` : String(from.id);
+  for (const userId of audience(msg)) {
+    // დადუმებული და დაარქივებული ჩატი ტელეფონს არ აწუხებს; SOS მაინც მიდის.
+    if (userId === from.id || (!urgent && (extras.isMuted(userId, chat) || extras.isArchived(userId, chat)))) continue;
+    await deliver(userId, (lang, actions) => {
+      const what = NOTES[lang][kind];
+      const note = { title: to.room ? to.room.name : from.name, body: to.room ? `${from.name}: ${what}` : what, chat };
+      if (!actions) return note;
+      const [reply, read, mute, hint, failed] = BUTTONS[lang];
+      return { ...note, app: { id: String(msg.id), sender: from.name, generic: what, reply, read, mute, hint, failed } };
+    });
   }
 }
 
 // შემომავალი ზარის შეტყობინება ტელეფონზე (თუ Firebase ჩართულია).
 async function ring(from, userId) {
-  const rows = q(`SELECT p.token, p.lang FROM push_tokens p JOIN sessions s ON s.token = p.session
-                  WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now());
-  for (const lang of Object.keys(NOTES)) {
-    const tokens = rows.filter((r) => (NOTES[r.lang] ? r.lang : 'ka') === lang).map((r) => r.token);
-    if (!tokens.length) continue;
-    const dead = await fcm.send(tokens, { title: from.name, body: NOTES[lang][3], chat: String(from.id) });
-    for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
-  }
+  if (extras.isArchived(userId, String(from.id))) return;
+  await deliver(userId, (lang) => ({ title: from.name, body: NOTES[lang][3], chat: String(from.id) }));
 }
 
 // ---- ფაილები ----
@@ -313,7 +328,7 @@ function sendFile(req, res, file, extra = {}) {
 // წერილის წაშლა ყველასთვის (ავტორი, სივრცის მოდერატორი ან ადმინი).
 function wipeMessage(msg, by = msg.sender) {
   // file_size რჩება: დღიური ლიმიტი წაშლით არ უნდა განულდეს.
-  q("UPDATE messages SET body = '', photo = NULL, voice = NULL, dur = NULL, file = NULL, file_name = NULL, reply_to = NULL, forwarded = NULL, deleted = ?, deleted_by = ? WHERE id = ?").run(Date.now(), by, msg.id);
+  q("UPDATE messages SET body = '', photo = NULL, voice = NULL, dur = NULL, file = NULL, file_name = NULL, reply_to = NULL, forwarded = NULL, round = NULL, lat = NULL, lng = NULL, deleted = ?, deleted_by = ? WHERE id = ?").run(Date.now(), by, msg.id);
   q('DELETE FROM reactions WHERE message_id = ?').run(msg.id);
   spaces.wiped(msg);
   removeFile(msg.photo);
@@ -358,12 +373,12 @@ function chatList(me) {
     WITH mine AS (
       SELECT CASE WHEN sender = ?1 THEN recipient ELSE sender END AS peer, MAX(id) AS last
       FROM messages WHERE group_id IS NULL AND (sender = ?1 OR recipient = ?1) GROUP BY peer)
-    SELECT u.id, u.username, u.name, u.avatar, m.id AS last, m.body, m.photo, m.voice, m.dur, m.file, m.file_name, m.deleted, m.created, m.sender,
+    SELECT u.id, u.username, u.name, u.avatar, m.id AS last, m.body, m.photo, m.voice, m.dur, m.file, m.file_name, m.round, m.lat, m.deleted, m.created, m.sender,
       (SELECT COUNT(*) FROM messages x WHERE x.sender = u.id AND x.recipient = ?1 AND x.group_id IS NULL
         AND x.read_at IS NULL AND x.deleted IS NULL) AS unread
     FROM mine JOIN users u ON u.id = mine.peer JOIN messages m ON m.id = mine.last`).all(me.id);
   const groups = q(`
-    SELECT r.id, r.name, r.space, r.cover, 1 AS grp, COALESCE(m.id, 0) AS last, m.body, m.photo, m.voice, m.dur, m.file, m.file_name, m.deleted,
+    SELECT r.id, r.name, r.space, r.cover, 1 AS grp, COALESCE(m.id, 0) AS last, m.body, m.photo, m.voice, m.dur, m.file, m.file_name, m.round, m.lat, m.deleted,
       COALESCE(m.created, mb.added) AS created, m.sender, u.name AS sender_name,
       (SELECT COUNT(*) FROM messages x WHERE x.group_id = r.id AND x.id > mb.last_read AND x.sender != ?1 AND x.deleted IS NULL
         AND x.sender NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ?1)) AS unread
@@ -377,7 +392,7 @@ function chatList(me) {
     WHERE x.room_id = ? AND x.user_id != ? ORDER BY x.added, x.rowid LIMIT 2`);
   for (const g of groups) g.faces = faces.all(g.id, me.id);
   for (const c of [...direct, ...groups]) {
-    if (c.last && !c.deleted && hiddenAt(c.last, me.id)) Object.assign(c, { deleted: 1, body: '', photo: null, voice: null, file: null, file_name: null });
+    if (c.last && !c.deleted && hiddenAt(c.last, me.id)) Object.assign(c, { deleted: 1, body: '', photo: null, voice: null, file: null, file_name: null, round: null, lat: null });
   }
   const mine = extras.prefs(me.id);
   // ბოლო ზარიც „საუბარია“: ჩატს სიის თავში სწევს.
@@ -395,6 +410,8 @@ function chatList(me) {
     const p = mine.get(c.grp ? `g${c.id}` : String(c.id));
     c.pinned = !!p?.pinned;
     c.muted = !!p?.muted;
+    c.mutedUntil = p?.muted_until || null;
+    c.archived = !!p?.archived;
   }
   chats.sort((a, b) => b.pinned - a.pinned || b.created - a.created || b.last - a.last);
   return chats;
@@ -495,8 +512,8 @@ async function api(req, res, url) {
     const token = String(b.token || '');
     if (!/^[A-Za-z0-9_:-]{20,4096}$/.test(token)) throw new Fail(400, 'არასწორი მოთხოვნა');
     limit(`push:${me.id}`, 30, 600000);
-    q('INSERT OR REPLACE INTO push_tokens(token, user_id, session, created, lang) VALUES(?,?,?,?,?)')
-      .run(token, me.id, sha(cookieToken(req)), Date.now(), Object.hasOwn(NOTES, b.lang) ? b.lang : 'ka');
+    q('INSERT OR REPLACE INTO push_tokens(token, user_id, session, created, lang, actions) VALUES(?,?,?,?,?,?)')
+      .run(token, me.id, sha(cookieToken(req)), Date.now(), Object.hasOwn(NOTES, b.lang) ? b.lang : 'ka', b.actions ? 1 : null);
     q(`DELETE FROM push_tokens WHERE user_id = ?1 AND token NOT IN
        (SELECT token FROM push_tokens WHERE user_id = ?1 ORDER BY created DESC, rowid DESC LIMIT 10)`).run(me.id);
     return send(res, 200, {});
@@ -523,7 +540,7 @@ async function api(req, res, url) {
     const muted = extras.prefs(me.id);
     const admin = !!q('SELECT 1 FROM users WHERE id = ? AND admin IS NOT NULL').get(me.id);
     return send(res, 200, {
-      chats: chatList(me).reduce((sum, c) => sum + (c.muted ? 0 : c.unread), 0),
+      chats: chatList(me).reduce((sum, c) => sum + (c.muted || c.archived ? 0 : c.unread), 0),
       calls: calls.unseen(me.id),
       spaces: nubo.unread(me, (id) => !!muted.get(`g${id}`)?.muted),
       map: places.unseen(me.id),
@@ -547,9 +564,14 @@ async function api(req, res, url) {
     const b = await readJson(req);
     const to = target(me, b.to, b.group);
     if (to.user) safety.allow(me.id, to.user.id);
+    limit(`msg:${me.id}`, 30, 10000);
+    if (b.location) { // მდებარეობის გაგზავნა
+      const { lat, lng } = b.location;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Fail(400, 'არასწორი მოთხოვნა');
+      return send(res, 200, { message: saveMessage(me, to, { lat, lng, reply: b.reply }) });
+    }
     const body = String(b.body || '').trim();
     if (!body || body.length > 4000) throw new Fail(400, 'შეტყობინება ცარიელია ან ძალიან გრძელია');
-    limit(`msg:${me.id}`, 30, 10000);
     return send(res, 200, { message: saveMessage(me, to, { body, reply: b.reply }) });
   }
 
@@ -575,7 +597,7 @@ async function api(req, res, url) {
     if (route.endsWith('/edit')) {
       if (!msg.group_id) safety.allow(me.id, msg.recipient);
       const body = String(b.body || '').trim();
-      if (msg.photo || msg.voice || spaces.isPoll(msg.id)) throw new Fail(400, 'მხოლოდ ტექსტის რედაქტირება შეიძლება');
+      if (msg.photo || msg.voice || msg.round || msg.lat !== null || spaces.isPoll(msg.id)) throw new Fail(400, 'მხოლოდ ტექსტის რედაქტირება შეიძლება');
       if (!body || body.length > 4000) throw new Fail(400, 'შეტყობინება ცარიელია ან ძალიან გრძელია');
       if (body !== msg.body) q('UPDATE messages SET body = ?, edited = ? WHERE id = ?').run(body, Date.now(), msg.id);
     } else {
@@ -616,7 +638,7 @@ async function api(req, res, url) {
     const to = target(me, url.searchParams.get('to'), url.searchParams.get('group'));
     if (to.user) safety.allow(me.id, to.user.id);
     limit(`voice:${me.id}`, 30, 600000);
-    const data = await readBody(req, 3 * 1024 * 1024);
+    const data = await readBody(req, 32 * 1024 * 1024); // ერთ საათზე მეტი ხმოვანი
     const ext = audioType(data);
     if (!ext) throw new Fail(400, 'ხმოვანის ფორმატი ვერ ვიცანი');
     const dur = Math.min(VOICE_MAX_SEC, Math.max(1, Math.round(Number(url.searchParams.get('dur')) || 1)));
@@ -785,5 +807,7 @@ const server = http.createServer(async (req, res) => {
     send(res, e instanceof Fail ? e.status : 500, { error: e instanceof Fail ? e.message : 'სერვერის შეცდომა' });
   }
 });
+// დიდი ფაილის ატვირთვა 5 წუთზე მეტხანს შეიძლება გაგრძელდეს; დროის ზღვარი თითო წამკითხველს აქვს.
+server.requestTimeout = 0;
 server.listen(PORT, () => console.log(`Nubo: http://localhost:${PORT}`));
 process.on('SIGTERM', () => { db.close(); process.exit(0); });

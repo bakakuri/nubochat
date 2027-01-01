@@ -42,6 +42,9 @@ public class MainActivity extends Activity {
     private static final int ASK_MEDIA = 3;
     private static final int ASK_LOCATION = 4;
 
+    // აპი ეკრანზეა: შეტყობინებას საიტი თვითონ აჩვენებს.
+    static volatile boolean visible;
+
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest mediaRequest;
@@ -190,6 +193,18 @@ public class MainActivity extends Activity {
             });
         }
 
+        // საიტმა უნდა იცოდეს, რომ აპს ღილაკებიანი შეტყობინების აწყობა შეუძლია.
+        @JavascriptInterface
+        public int actions() {
+            return 1;
+        }
+
+        // ჩატი წაკითხულია: მისი შეტყობინება ქრება.
+        @JavascriptInterface
+        public void read(String chat) {
+            if (NuboMessaging.validChat(chat)) NuboMessaging.cancel(MainActivity.this, chat);
+        }
+
         @JavascriptInterface
         public void enablePush(String config) {
             runOnUiThread(() -> {
@@ -302,8 +317,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        visible = true;
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
+        visible = false;
         CookieManager.getInstance().flush();
     }
 }

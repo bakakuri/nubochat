@@ -89,7 +89,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
   for (const c of PRACTICE) if (!q('SELECT 1 FROM rooms WHERE official = ?').get(c[0])) createChannel(...c);
 
   // ---- რა ჩანს: ადმინი მართავს ----
-  const SPACES = ['video', 'cinema', 'lang', 'lounge'];
+  const SPACES = ['video', 'cinema', 'lang', 'lounge', 'games'];
   const setting = (key) => q('SELECT value FROM nubo_settings WHERE key = ?').get(key)?.value;
   const hidden = () => SPACES.filter((s) => setting(`hide:${s}`) === '1');
   const uploadsOpen = () => setting('uploads') === '1'; // ნაგულისხმევად ვიდეოს მხოლოდ ადმინი ტვირთავს

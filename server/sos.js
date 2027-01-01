@@ -42,7 +42,7 @@ module.exports = ({ db, q, Fail, limit, send, readJson, peer, safety, places, sa
       }
       const until = point ? places.start(me.id, to.map((u) => u.id), 60, point) : null;
       const body = [text[0], point ? `${text[1]}\n${point[0].toFixed(5)}, ${point[1].toFixed(5)}` : text[2]].join(' ');
-      for (const u of to) saveMessage(me, { user: u }, { body });
+      for (const u of to) saveMessage(me, { user: u }, { body, urgent: true });
       return send(res, 200, { sent: to.length, until });
     }
     return false;

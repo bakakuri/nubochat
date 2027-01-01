@@ -36,10 +36,12 @@ module.exports = ({ q, Fail, limit, send, chatList, spaces, nubo }) => {
         AND m.id NOT IN (SELECT message_id FROM hidden_messages WHERE user_id = ?1)
       ORDER BY m.id DESC LIMIT ${LOOK}`).all(me.id);
     const name = q('SELECT name FROM users WHERE id = ?');
+    const archived = new Set(chatList(me).filter((c) => c.archived).map((c) => `${c.grp ? 'g' : ''}${c.id}`));
     const out = [];
     for (const m of rows) {
       if (!has(m.body, term)) continue;
       const other = m.group_id ? null : m.sender === me.id ? m.recipient : m.sender;
+      if (archived.has(m.group_id ? `g${m.group_id}` : String(other))) continue; // არქივი დამალულია
       const at = m.body.toLowerCase().indexOf(term);
       const from = Math.max(0, at - 30);
       out.push({ id: m.id, created: m.created, sender: m.sender, sender_name: m.sender_name,
@@ -57,7 +59,7 @@ module.exports = ({ q, Fail, limit, send, chatList, spaces, nubo }) => {
     const own = nubo.search(me, term);
     return send(res, 200, {
       people: people(me, term),
-      chats: chatList(me).filter((c) => !term || has(c.name, term)).slice(0, 30),
+      chats: chatList(me).filter((c) => !c.archived && (!term || has(c.name, term))).slice(0, 30),
       spaces: spaces.list(me, term).slice(0, 30),
       channels: own.channels,
       films: own.films,

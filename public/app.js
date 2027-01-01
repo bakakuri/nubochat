@@ -56,6 +56,11 @@ const ICONS = {
   crown: 'M4 18h16M4 18L3 8l5 4 4-7 4 7 5-4-1 10',
   spark: 'M12 3l2.2 6.3L20.5 12l-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.2z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
+  archive: 'M3 4h18v4H3zM5 8v11a1 1 0 001 1h12a1 1 0 001-1V8M10 12h4',
+  location: 'M12 21s7-6 7-12a7 7 0 10-14 0c0 6 7 12 7 12zM12 11.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z',
+  doc: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7',
+  music: 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z',
+  poll: 'M5 20V10M12 20V4M19 20v-7',
   play: 'M7 5l12 7-12 7z', pause: 'M8 5v14M16 5v14', more: 'M12 5h.01M12 12h.01M12 19h.01',
 };
 function icon(name) {
@@ -72,7 +77,7 @@ const avatar = (u, small) => el('div', { className: `av c${u.id % 5}${small ? ' 
   u.avatar ? el('img', { src: `/api/avatars/${u.avatar}`, alt: '' }) : [...u.name][0].toUpperCase());
 const duration = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const preview = (m) => (m.deleted ? t('წაშლილი შეტყობინება') : m.photo ? t('ფოტო') : m.voice ? t('ხმოვანი')
-  : m.file ? (isVideo(m.file) ? t('ვიდეო') : m.file_name) : m.body);
+  : m.round ? t('ვიდეო შეტყობინება') : m.lat != null ? t('მდებარეობა') : m.file ? (isVideo(m.file) ? t('ვიდეო') : m.file_name) : m.body);
 // Intl-ს ქართული ყველა მოწყობილობაზე არ აქვს, ამიტომ დროსა და თარიღს თვითონ ვაწყობთ.
 const two = (n) => String(n).padStart(2, '0');
 const time = (ts) => { const d = new Date(ts); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
@@ -413,7 +418,7 @@ function when(ts) {
 const face = (c) => (c.space ? spaceTile(c.space, c.cover) : c.grp && c.faces?.length > 1 ? el('div', { className: 'pair' }, avatar(c.faces[0]), avatar(c.faces[1])) : avatar(c));
 function chatRow(c) {
   const who = c.sender === me.id ? t('შენ: ') : c.grp && c.sender ? `${c.sender_name}: ` : '';
-  const mark = c.deleted ? null : c.voice ? 'mic' : c.photo ? 'photo' : c.file ? 'clip' : null;
+  const mark = c.deleted ? null : c.voice ? 'mic' : c.photo ? 'photo' : c.round ? 'video' : c.lat != null ? 'location' : c.file ? 'clip' : null;
   const text = c.grp && !c.last ? t('ახალი ჯგუფი') : who + preview(c) + (mark === 'mic' && c.dur ? ` · ${duration(c.dur)}` : '');
   const flag = (name, label) => el('span', { className: 'flag', role: 'img', 'aria-label': t(label) }, icon(name));
   // ჯგუფი და სივრცე ჩვეულებრივი ჩატისგან განსხვავებულად ჩანს.
@@ -430,21 +435,28 @@ function chatRow(c) {
     el('div', { className: 'side' }, el('span', {}, when(c.created)), c.unread ? el('span', { className: 'badge' }, String(c.unread)) : c.pinned ? flag('tack', 'დაპინულია') : null));
 }
 async function chatsScreen(id) {
-  let chats = [];
+  let chats = []; // არქივის გარეშე
+  let stored = []; // არქივი: სტანდარტულად არსად ჩანს
+  let shelf = false; // ჩამოქაჩვის შემდეგ საქაღალდე ჩანს
+  const pull = el('div', { className: 'pullhint', 'aria-hidden': 'true' }, icon('archive'), el('span', {}, t('არქივი')));
+  const folder = el('a', { className: 'folder', href: '#/archive', hidden: true });
   const friends = el('div', { className: 'friends' });
   const list = el('div', { className: 'chatlist' });
-  const row = (c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return node; };
+  const row = (c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return swipeRow(c, node, load); };
   const search = globalSearch(id, { chats: () => chats, chatRow: row, changed: (open) => {
     toggle.setAttribute('aria-expanded', String(open));
     friends.classList.toggle('away', open);
+    folder.classList.toggle('away', open);
     list.hidden = open;
   } });
+  const scroller = el('div', { className: 'scroll withfab' }, pull, folder, friends, list, search.results);
+  pullDown(scroller, pull, () => { if (!shelf && !search.open) { shelf = true; paint(); } });
   const toggle = el('button', { type: 'button', className: 'tool', 'aria-label': t('ძებნა'), 'aria-expanded': 'false', onclick: () => search.toggle() }, icon('search'));
   const empty = el('div', { className: 'empty' }, el('img', { src: '/plane.webp', alt: '' }),
     el('p', {}, t('ჯერ ჩატი არ გაქვს. დააჭირე +-ს და მოძებნე მეგობარი მომხმარებლის სახელით.')), el('a', { className: 'primary pill', href: '#/new' }, t('ახალი ჩატი')));
   app.replaceChildren(
     appbar(toggle, el('a', { href: '#/new', className: 'tool accent', 'aria-label': t('ახალი ჩატი') }, icon('plus'))),
-    search.input, search.strip, el('div', { className: 'scroll withfab' }, friends, list, search.results), aiButton(), nav('chats'));
+    search.input, search.strip, scroller, aiButton(), nav('chats'));
 
   function paint() {
     // მეგობრების რიგი: ბოლო პირადი ჩატები, ფერადი რგოლი = წაუკითხავი.
@@ -452,20 +464,40 @@ async function chatsScreen(id) {
     friends.hidden = !people.length;
     friends.replaceChildren(...people.map((c) => el('a', { className: c.unread ? 'friend unread' : 'friend', href: `#/chat/${c.id}` },
       el('span', { className: 'facewrap' }, el('span', { className: 'ring' }, avatar(c)), c.online ? el('i', { className: 'dot' }) : null), el('small', {}, c.name.split(' ')[0]))));
+    folder.hidden = !shelf;
+    folder.replaceChildren(el('span', { className: 'tile' }, icon('archive')),
+      el('div', { className: 'mid' }, el('b', {}, t('არქივი')), el('span', {}, t('ჩატები: {n}', { n: stored.length }))), icon('next'));
     // სერვერი უკვე ბოლო წერილის ან ზარის მიხედვით ალაგებს (დაპინული თავშია).
-    list.replaceChildren(...(chats.length ? chats.map(row) : [empty]));
+    list.replaceChildren(...(chats.length ? chats.map(row) : stored.length ? [] : [empty]));
     search.paint();
   }
   async function load() {
     const data = await api('/api/chats');
     if (id !== renderId) return;
-    chats = data.chats;
+    chats = data.chats.filter((c) => !c.archived);
+    stored = data.chats.filter((c) => c.archived);
     paint();
   }
   let pending = 0;
   const soon = () => { clearTimeout(pending); pending = setTimeout(() => load().catch(() => {}), 300); };
   view = { onMessage: load, onUpdate: load, onRead: load, onGroup: load, onPresence: soon, onCallEnd: soon, refresh: load };
   search.restore();
+  await load();
+}
+
+// ---- არქივი ----
+async function archiveScreen(id) {
+  const list = el('div', { className: 'chatlist' });
+  app.replaceChildren(subhead('#/', t('არქივი')), el('div', { className: 'scroll' },
+    el('p', { className: 'hint' }, t('აქ არსებული ჩატებიდან ტელეფონზე შეტყობინება არ მოგდის.')), list), nav('chats'));
+  async function load() {
+    const { chats } = await api('/api/chats');
+    if (id !== renderId) return;
+    const stored = chats.filter((c) => c.archived);
+    list.replaceChildren(...(stored.length ? stored.map((c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return swipeRow(c, node, load); })
+      : [el('div', { className: 'empty' }, el('p', {}, t('არქივი ცარიელია')))]));
+  }
+  view = { onMessage: load, onUpdate: load, onRead: load, onGroup: load, refresh: load };
   await load();
 }
 
@@ -660,11 +692,13 @@ async function chatScreen(id, peerId, isGroup) {
       t('შეტყობინება წაიშალა') + (m.by ? ` · ${t('წაშალა: {name}', { name: m.by.name })}` : '') + (m.local ? ` (${t('მხოლოდ შენთან')})` : '')))
       : m.photo ? el('a', { href: `/api/photos/${m.photo}`, target: '_blank' }, el('img', { src: `/api/photos/${m.photo}`, alt: t('ფოტო'), onload: () => { if (stick) toBottom(); } }))
       : m.voice ? voiceNode(m)
+      : m.round ? roundNode(m, () => { if (stick) toBottom(); })
+      : m.lat != null ? locationNode(m)
       : m.file ? fileNode(m, () => { if (stick) toBottom(); })
       : m.poll ? el('div', { className: 'pollbox' }, el('b', {}, `📊 ${m.body}`), pollFor(m))
       : m.body;
-    const media = !m.deleted && (m.photo || (m.file && isVideo(m.file)));
-    const card = el('div', { className: `bubble${mine ? ' me' : ''}${media ? ' media' : ''}` },
+    const media = !m.deleted && (m.photo || m.lat != null || (m.file && isVideo(m.file)));
+    const card = el('div', { className: `bubble${mine ? ' me' : ''}${media ? ' media' : ''}${!m.deleted && m.round ? ' rounded' : ''}` },
       isGroup && !mine ? el('div', { className: `who t${m.sender % 5}` }, m.sender_name) : null,
       quoteNode(m, jump), content, reactionsNode(m, react), meta(m));
     if (!m.deleted || (m.local && mine)) hold(card, () => actions(m.id));
@@ -763,7 +797,11 @@ async function chatScreen(id, peerId, isGroup) {
     hi.hidden = seen.size > 0;
     box.hidden = !seen.size;
   }
-  const markRead = () => { if (!document.hidden) api('/api/read', { method: 'POST', body: isGroup ? { group: peerId } : { with: peerId } }).catch(() => {}); };
+  const markRead = () => {
+    if (document.hidden) return;
+    window.NuboNative?.read?.(isGroup ? `g${peerId}` : String(peerId)); // ტელეფონის შეტყობინებაც ქრება
+    api('/api/read', { method: 'POST', body: isGroup ? { group: peerId } : { with: peerId } }).catch(() => {});
+  };
   async function load(before) {
     const first = !seen.size;
     const data = await api(`/api/messages?${isGroup ? 'group' : 'with'}=${peerId}${before ? `&before=${before}` : ''}`);
@@ -834,7 +872,7 @@ async function chatScreen(id, peerId, isGroup) {
   async function forwardSheet(messageId) {
     let chats;
     try { ({ chats } = await api('/api/chats')); } catch (e) { return toast(e.message); }
-    sheet(chats.slice(0, 50).map((c) => [el('span', { className: 'fwd' }, face(c), el('b', {}, c.name)), async () => {
+    sheet(chats.filter((c) => !c.archived).slice(0, 50).map((c) => [el('span', { className: 'fwd' }, face(c), el('b', {}, c.name)), async () => {
       try {
         await api('/api/messages/forward', { method: 'POST', body: { id: messageId, ...(c.grp ? { group: c.id } : { to: c.id }) } });
         toast(t('გადაიგზავნა'));
@@ -893,10 +931,14 @@ async function chatScreen(id, peerId, isGroup) {
     const f = file.files[0];
     file.value = '';
     if (!f) return;
+    // ანიმაციური და ვერ შემცირებადი სურათი უცვლელი, ფაილად მიდის.
+    if (/^image\/(gif|svg)/.test(f.type)) return sendBig(f);
     pick.disabled = true;
     try {
+      let small;
+      try { small = await shrink(f); } catch { pick.disabled = false; return sendBig(f); }
       const reply = replyQuery();
-      shown((await api(`/api/photos?${toQuery}${reply}`, { method: 'POST', raw: await shrink(f) })).message);
+      shown((await api(`/api/photos?${toQuery}${reply}`, { method: 'POST', raw: small })).message);
       stopReply();
     } catch (e) { toast(e.message); }
     pick.disabled = false;
@@ -910,7 +952,6 @@ async function chatScreen(id, peerId, isGroup) {
   async function sendBig(f) {
     if (!f) return;
     if (upload) return toast(t('დაელოდე, წინა ფაილი ჯერ იტვირთება'));
-    if (f.size > FILE_MAX) return toast(t('ფაილი 25 MB-ზე დიდია'));
     if (!f.size) return toast(t('ფაილი ცარიელია'));
     const progress = (n) => { upName.textContent = `${n}% · ${f.name}`; upFill.style.width = `${n}%`; };
     progress(0);
@@ -931,12 +972,29 @@ async function chatScreen(id, peerId, isGroup) {
   };
   const videoInput = bigInput('video/*');
   const anyInput = bigInput('');
-  const pick = el('button', { type: 'button', className: 'round', 'aria-label': t('მიმაგრება'), onclick: () => sheet([
-    [t('ფოტო'), () => file.click()], [t('ვიდეო'), () => videoInput.click()], [t('ფაილი'), () => anyInput.click()],
-    ...(space ? [[t('გამოკითხვა'), () => pollSheet(peerId, shown)]] : []),
-  ], t('ვიდეო და ფაილი მაქს. 25 MB')) }, icon('clip'));
+  const audioInput = bigInput('audio/*');
+  async function sendLocation() {
+    if (!navigator.geolocation) return toast(t('მდებარეობა აქ არ მუშაობს'));
+    toast(t('ვეძებ შენს მდებარეობას…'));
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (id !== renderId) return;
+      sheet([[t('გაგზავნა'), async () => {
+        try {
+          shown((await api('/api/messages', { method: 'POST', body: { ...to, location: { lat: coords.latitude, lng: coords.longitude }, reply: replying || undefined } })).message);
+          stopReply();
+        } catch (e) { toast(e.message); }
+      }]], t('გავაგზავნო შენი ახლანდელი მდებარეობა? (სიზუსტე ±{n} მ)', { n: Math.round(coords.accuracy) }));
+    }, () => toast(t('მდებარეობაზე წვდომა არ არის. აპში მიეცი ნებართვა.')), { enableHighAccuracy: true, timeout: 15000 });
+  }
+  const attachGrid = (close) => el('div', { className: 'attach' }, ...[
+    ['photo', 'ფოტო', () => file.click()], ['video', 'ვიდეო', () => videoInput.click()], ['doc', 'დოკუმენტი', () => anyInput.click()],
+    ['music', 'აუდიო', () => audioInput.click()], ['location', 'მდებარეობა', sendLocation],
+    ...(space ? [['poll', 'გამოკითხვა', () => pollSheet(peerId, shown)]] : []),
+  ].map(([mark, label, fn]) => el('button', { type: 'button', className: `a-${mark}`, onclick: () => { close(); fn(); } }, el('i', {}, icon(mark)), el('span', {}, t(label)))));
+  const pick = el('button', { type: 'button', className: 'round', 'aria-label': t('მიმაგრება'), onclick: () => sheet([], null, attachGrid) }, icon('clip'));
   const sendButton = el('button', { type: 'submit', className: 'round accent', 'aria-label': t('გაგზავნა'), hidden: true }, icon('send'));
-  const micButton = el('button', { type: 'button', className: 'round accent', 'aria-label': t('ხმოვანის ჩაწერა'), onclick: () => record() }, icon('mic'));
+  const micButton = el('button', { type: 'button', className: 'round accent recbtn' }); // ხმა ან ვიდეო
+  const holdHint = el('div', { className: 'holdhint' });
   function toggle() {
     const text = !!input.value.trim() || editing !== null;
     sendButton.hidden = !text;
@@ -965,9 +1023,11 @@ async function chatScreen(id, peerId, isGroup) {
     } catch (err) { toast(err.message); }
     sendButton.disabled = false;
     input.focus();
-  } }, pick, file, videoInput, anyInput, input, micButton, sendButton);
+  } }, pick, file, videoInput, anyInput, audioInput, input, micButton, sendButton, holdHint);
 
-  // ---- ხმოვანის ჩაწერა ----
+  // ---- ხმოვანის და მრგვალი ვიდეოს ჩაწერა ----
+  // ერთი შეხება: იწერება „გაგზავნამდე“. დაჭერით: იწერება აშვებამდე. გვერდზე გადასმა: ხმა ⇄ ვიდეო.
+  const NOTE_SEC = 60;
   let rec = null;
   let asking = false;
   const recTime = el('span', { className: 'rectime' });
@@ -975,64 +1035,153 @@ async function chatScreen(id, peerId, isGroup) {
   const recCancel = el('button', { type: 'button', className: 'round', 'aria-label': t('ჩაწერის გაუქმება'), onclick: () => finish(false) }, icon('close'));
   const recWave = wave('nubo-recording', 14);
   const recBar = el('div', { className: 'composer', hidden: true }, recCancel, el('div', { className: 'recmid' }, recTime, recWave), recSend);
-  async function record() {
+  const preview = el('video', { muted: true, autoplay: true });
+  preview.muted = true;
+  preview.playsInline = true;
+  const camRing = ringNode();
+  const cam = el('div', { className: 'notecam', hidden: true }, el('div', { className: 'camwrap' }, preview, camRing.node));
+  const holdTime = el('span', { className: 'holdtime' });
+  holdHint.replaceChildren(holdTime, el('span', {}, t('‹ გასაუქმებლად გადაწიე · აუშვი გასაგზავნად')));
+
+  let recMode = 'voice';
+  try { if (localStorage.getItem('nubo-rec') === 'video') recMode = 'video'; } catch { /* ხმა */ }
+  function paintMic() {
+    micButton.replaceChildren(icon(recMode === 'video' ? 'video' : 'mic'));
+    micButton.setAttribute('aria-label', recMode === 'video' ? t('ვიდეო შეტყობინების ჩაწერა') : t('ხმოვანის ჩაწერა'));
+  }
+  function switchMode() {
+    recMode = recMode === 'voice' ? 'video' : 'voice';
+    try { localStorage.setItem('nubo-rec', recMode); } catch { /* მხოლოდ ამ გახსნაზე */ }
+    paintMic();
+    micButton.classList.remove('flip');
+    void micButton.offsetWidth; // ანიმაცია თავიდან
+    micButton.classList.add('flip');
+    toast(recMode === 'video' ? t('ვიდეო შეტყობინების რეჟიმი') : t('ხმოვანის რეჟიმი'));
+  }
+  paintMic();
+
+  let press = null; // { x, state: 'wait' | 'hold' | 'done', timer }
+  micButton.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    e.preventDefault();
+    try { micButton.setPointerCapture(e.pointerId); } catch { /* ზოგ ბრაუზერში არ სჭირდება */ }
+    const p = press = { x: e.clientX, state: 'wait' };
+    p.timer = setTimeout(() => { p.state = 'hold'; record(true); }, 300);
+  });
+  micButton.addEventListener('pointermove', (e) => {
+    if (!press || press.state === 'done') return;
+    const moved = Math.abs(e.clientX - press.x);
+    if (press.state === 'wait' && moved > 28) { clearTimeout(press.timer); press.state = 'done'; switchMode(); }
+    else if (press.state === 'hold' && moved > 90) { press.state = 'done'; finish(false); toast(t('ჩაწერა გაუქმდა')); }
+  });
+  micButton.addEventListener('pointerup', () => {
+    if (!press) return;
+    const p = press;
+    press = null;
+    clearTimeout(p.timer);
+    if (p.state === 'wait') record(false);
+    else if (p.state === 'hold') {
+      if (rec) finish(true); else if (asking) asking = 'released';
+    }
+  });
+  micButton.addEventListener('pointercancel', () => { // მაგ. ნებართვის ფანჯარა: ჩაწერა „გაგზავნამდე“ გრძელდება
+    if (!press) return;
+    clearTimeout(press.timer);
+    press = null;
+    if (rec) lock();
+  });
+  micButton.addEventListener('contextmenu', (e) => e.preventDefault());
+  micButton.addEventListener('click', (e) => { if (!e.detail) record(false); }); // კლავიატურა
+
+  function lock() {
+    if (!rec) return;
+    rec.held = false;
+    form.classList.remove('holding');
+    form.hidden = true;
+    recBar.hidden = false;
+  }
+  async function record(held) {
     if (rec || asking) return;
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('ხმოვანის ჩაწერა აქ არ მუშაობს');
+    const video = recMode === 'video';
     asking = true;
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch { asking = false; return toast('მიკროფონზე წვდომა არ არის. აპში: განაახლე აპი და მიეცი ნებართვა.'); }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } } : false });
+    } catch {
+      asking = false;
+      return toast(video ? t('კამერაზე ან მიკროფონზე წვდომა არ არის. აპში მიეცი ნებართვა.') : 'მიკროფონზე წვდომა არ არის. აპში: განაახლე აპი და მიეცი ნებართვა.');
+    }
+    const released = asking === 'released';
     asking = false;
-    if (id !== renderId) return stream.getTracks().forEach((t) => t.stop());
+    const drop = () => stream.getTracks().forEach((track) => track.stop());
+    if (id !== renderId) return drop();
+    if (released) { drop(); return toast(t('ძალიან მოკლეა: დააჭირე და გეჭიროს')); }
     stopPlayer();
-    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t));
-    const recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 });
+    const types = video ? ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'] : ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    const type = types.find((x) => MediaRecorder.isTypeSupported(x));
+    const recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: video ? 64000 : 32000, ...(video ? { videoBitsPerSecond: 800000 } : {}) });
     const chunks = [];
     const started = Date.now();
-    const r = rec = { recorder, chunks, stream, dur: 0 };
+    const r = rec = { recorder, chunks, stream, dur: 0, video, held };
     r.done = new Promise((resolve) => (recorder.onstop = resolve));
     recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     const halt = () => {
       if (recorder.state === 'inactive') return;
       r.dur = (Date.now() - started) / 1000;
       recorder.stop();
-      stream.getTracks().forEach((t) => t.stop());
+      drop();
       clearInterval(r.timer);
     };
     r.halt = halt;
+    const show = (text) => { recTime.textContent = text; holdTime.textContent = text; };
+    const limit = video ? NOTE_SEC : 3600;
     r.timer = setInterval(() => {
       const sec = (Date.now() - started) / 1000;
-      recTime.textContent = t('● იწერება {t}', { t: duration(sec) });
-      if (sec >= 120) { halt(); recWave.hidden = true; recTime.textContent = t('მაქსიმუმი 2:00. გააგზავნე ან გააუქმე.'); }
-    }, 250);
-    recTime.textContent = t('● იწერება {t}', { t: '0:00' });
-    recorder.start();
+      show(t('● იწერება {t}', { t: duration(sec) }));
+      if (video) camRing.set(sec / NOTE_SEC);
+      if (sec >= limit) { halt(); recWave.hidden = true; show(t('მაქსიმუმი {t}. გააგზავნე ან გააუქმე.', { t: duration(limit) })); }
+    }, 100);
+    show(t('● იწერება {t}', { t: '0:00' }));
+    recorder.start(1000);
     recWave.hidden = false;
-    form.hidden = true;
-    recBar.hidden = false;
+    recSend.setAttribute('aria-label', video ? t('ვიდეოს გაგზავნა') : t('ხმოვანის გაგზავნა'));
+    if (video) { preview.srcObject = stream; preview.play().catch(() => {}); camRing.set(0); cam.hidden = false; }
+    if (held) form.classList.add('holding'); else lock();
   }
-  async function finish(send) {
-    const r = rec;
-    if (!r) return;
-    r.halt();
-    if (send) {
-      recSend.disabled = recCancel.disabled = true;
-      await r.done;
-      try {
-        const blob = new Blob(r.chunks, { type: r.recorder.mimeType });
-        const { message } = await api(`/api/voice?${toQuery}&dur=${Math.round(r.dur)}${replyQuery()}`, { method: 'POST', raw: blob });
-        stopReply();
-        if (!seen.has(message.id)) put(message);
-        toBottom();
-      } catch (e) {
-        recSend.disabled = recCancel.disabled = false;
-        return toast(e.message); // ჩანაწერი რჩება, თავიდან გაგზავნა შეიძლება
-      }
-      recSend.disabled = recCancel.disabled = false;
-    }
+  function closeRecorder() {
     rec = null;
     recBar.hidden = true;
     form.hidden = false;
+    form.classList.remove('holding');
+    cam.hidden = true;
+    preview.srcObject = null;
+  }
+  async function finish(send) {
+    const r = rec;
+    if (!r || r.sending) return;
+    r.halt();
+    if (send && r.held && r.dur < 0.8) { closeRecorder(); return toast(t('ძალიან მოკლეა: დააჭირე და გეჭიროს')); }
+    if (!send) return closeRecorder();
+    r.sending = true;
+    recSend.disabled = recCancel.disabled = true;
+    await r.done;
+    try {
+      const blob = new Blob(r.chunks, { type: r.recorder.mimeType });
+      const dur = Math.max(1, Math.round(r.dur));
+      const url = r.video ? `/api/files?${toQuery}&name=video-note.${blob.type.includes('mp4') ? 'mp4' : 'webm'}&round=1&dur=${dur}${replyQuery()}`
+        : `/api/voice?${toQuery}&dur=${dur}${replyQuery()}`;
+      const { message } = await api(url, { method: 'POST', raw: blob });
+      stopReply();
+      if (!seen.has(message.id)) put(message);
+      toBottom();
+      closeRecorder();
+    } catch (e) {
+      r.sending = false;
+      lock(); // ჩანაწერი რჩება, თავიდან გაგზავნა შეიძლება
+      toast(e.message);
+    }
+    recSend.disabled = recCancel.disabled = false;
   }
 
   const title = el('b', {});
@@ -1087,8 +1236,8 @@ async function chatScreen(id, peerId, isGroup) {
     } catch (e) { toast(e.message); location.hash = '#/'; }
   }
   let muted = !!info.muted;
-  const muteItem = () => [[muted ? t('ხმის ჩართვა') : t('ხმის გათიშვა'), () => chatPrefs({ with: peerId }, { muted: !muted })
-    .then((p) => { muted = p.muted; }).catch((e) => toast(e.message))]];
+  const muteItem = () => [[muted ? t('ხმის ჩართვა') : t('დადუმება'), () => (muted ? chatPrefs({ with: peerId }, { muted: false }).then((p) => { muted = p.muted; }).catch((e) => toast(e.message))
+    : muteSheet({ id: peerId, name: info.user.name }, () => { muted = true; }))]];
   head(info);
   // Nubo-ს არხს ინფო გვერდი არ აქვს და უკან თავის სივრცეში ბრუნდება.
   const official = isGroup ? info.group.official : null;
@@ -1097,7 +1246,7 @@ async function chatScreen(id, peerId, isGroup) {
     el(linked ? 'a' : 'div', { className: 'whois', ...(linked ? { href: `#/groupinfo/${peerId}` } : {}) }, el('div', {}, title, sub), linked ? icon('next') : null),
     ...(isGroup || info.blocked ? [] : callButtons(info.user)),
     ...(isGroup ? [] : [el('button', { type: 'button', className: 'callmini', 'aria-label': t('მენიუ'), onclick: () => userMenu(info.user, info.blocked, () => render(), muteItem()) }, icon('more'))])),
-  pinBar, scroller, upBar, replyBar, editBar, ...(info.blocked ? [el('div', { className: 'blockbar' }, el('span', {}, t('ეს ადამიანი დაბლოკილი გყავს.')),
+  pinBar, scroller, cam, upBar, replyBar, editBar, ...(info.blocked ? [el('div', { className: 'blockbar' }, el('span', {}, t('ეს ადამიანი დაბლოკილი გყავს.')),
     el('button', { type: 'button', onclick: async () => { try { await setBlocked(info.user, false); render(); } catch (e) { toast(e.message); } } }, t('განბლოკვა')))] : [form, recBar]));
 
   const here = (m) => (isGroup ? m.group_id === peerId : !m.group_id && [m.sender, m.recipient].includes(peerId));
@@ -1212,7 +1361,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection)/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
@@ -1226,7 +1375,7 @@ async function render() {
   const route = /^#\/(chat|group|groupinfo)\/(\d+)$/.exec(location.hash);
   const waiting = added ? added[1] : ['', '#', '#/'].includes(location.hash) ? pendingAdd.get() : null;
   const spacePage = /^#\/space\/(\d+)$/.exec(location.hash);
-  const own = /^#\/nubo\/(video|cinema|film|collection|lang|lounge)(?:\/([a-z0-9]+))?$/.exec(location.hash);
+  const own = /^#\/nubo\/(video|cinema|film|collection|lang|lounge|games)(?:\/([a-z0-9]+))?$/.exec(location.hash);
   const code = invited ? invited[1] : ['', '#', '#/'].includes(location.hash) ? pendingSpace.get() : null;
   try {
     if (waiting) return await addScreen(id, waiting);
@@ -1235,6 +1384,7 @@ async function render() {
     if (route?.[1] === 'groupinfo') await groupInfoScreen(id, Number(route[2]));
     else if (route) await chatScreen(id, Number(route[2]), route[1] === 'group');
     else if (location.hash === '#/new') searchScreen(id);
+    else if (location.hash === '#/archive') await archiveScreen(id);
     else if (location.hash === '#/newgroup') newGroupScreen(id);
     else if (location.hash === '#/spaces') await spacesScreen(id);
     else if (own) await nuboScreen(id, own[1], own[2]);
@@ -1275,7 +1425,10 @@ function enablePush() {
   if (!window.NuboNative) return;
   api('/api/push-config').then(({ config }) => config && window.NuboNative.enablePush(JSON.stringify(config))).catch(() => {});
 }
-window.nuboPushToken = (token) => { if (me) api('/api/push-token', { method: 'POST', body: { token, lang } }).catch(() => {}); };
+window.nuboPushToken = (token) => {
+  // actions: აპს შეუძლია ღილაკებიანი შეტყობინების აწყობა.
+  if (me) api('/api/push-token', { method: 'POST', body: { token, lang, actions: window.NuboNative?.actions?.() || 0 } }).catch(() => {});
+};
 function signedIn(user, code) { me = user; newCode = code || null; connect(); enablePush(); history.replaceState(null, '', '#/'); render(); }
 function signedOut() { me = null; newCode = null; badges = {}; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
 

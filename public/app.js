@@ -1333,7 +1333,6 @@ function settingsScreen() {
       setting('eye', t('ონლაინ სტატუსის ჩვენება'), {}, statusSwitch),
       setting('lock', el('span', {}, t('დახურული პროფილი'), el('small', {}, t('სიაში არ გამოჩნდები და ანკეტა-ალბომს ვერავინ ნახავს. ადმინისტრატორი ხედავს.'))), {}, shutSwitch)),
     el('div', { className: 'settings' },
-      setting('qr', t('ჩემი QR კოდი'), { href: '#/qr' }),
       setting('alert', t('SOS კონტაქტები'), { onclick: () => sosContacts() }),
       setting('block', t('დაბლოკილები'), { href: '#/blocked' })),
     el('div', { className: 'settings' }, setting('logout', t('გასვლა'), { onclick: logout, className: 'out' }, null),

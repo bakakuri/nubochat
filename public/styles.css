@@ -1161,8 +1161,11 @@ html.dark .anketa .field{background:#23233A;border-color:rgba(255,255,255,.1);co
 .anketa .field{margin:0}
 .anketa textarea.field{height:auto;border-radius:20px}
 .myacts{display:flex;gap:10px;flex:none}
-.myacts .pill{position:relative;flex:1;min-width:0;height:auto;min-height:52px;display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 10px;border-radius:26px;font-weight:700;line-height:1.25;text-align:center}
-.myacts .pill svg{flex:none;width:20px;height:20px}
-.myacts .gear{background:rgba(255,255,255,.9);border:1px solid #fff;color:#5443D6;box-shadow:0 8px 22px rgba(80,70,180,.12)}
+.myacts .pill{position:relative;flex:1;min-width:0;height:auto;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:10px 6px;border-radius:22px;font-size:13px;font-weight:700;line-height:1.25;text-align:center}
+.myacts .pill svg{flex:none;width:22px;height:22px}
+.myacts .pill span{max-width:100%;overflow-wrap:anywhere}
+.myacts .qrgo{flex:0 0 66px}
+.myacts .qrgo svg{width:32px;height:32px}
+.myacts :is(.gear,.qrgo){background:rgba(255,255,255,.9);border:1px solid #fff;color:#5443D6;box-shadow:0 8px 22px rgba(80,70,180,.12)}
 .myacts .dot{position:absolute;top:8px;right:12px;width:10px;height:10px;border-radius:50%;background:#E5304C;border:2px solid #fff}
-html.dark .myacts .gear{background:rgba(32,32,52,.95);border-color:rgba(255,255,255,.08);color:#C9C6FF}
+html.dark .myacts :is(.gear,.qrgo){background:rgba(32,32,52,.95);border-color:rgba(255,255,255,.08);color:#C9C6FF}

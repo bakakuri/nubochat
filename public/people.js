@@ -160,6 +160,7 @@ async function userScreen(id, userId) {
 
   const actions = self ? el('div', { className: 'myacts' },
     el('a', { className: 'primary pill', href: '#/anketa' }, icon('edit'), el('span', {}, t('ანკეტის შევსება'))),
+    el('a', { className: 'pill qrgo', href: '#/qr', 'aria-label': t('ჩემი QR კოდი'), title: t('ჩემი QR კოდი') }, icon('qr')),
     el('a', { className: 'pill gear', href: '#/settings' }, icon('gear'), el('span', {}, t('პარამეტრები')),
       needsSetup() || !me.hasCode ? el('b', { className: 'dot' }) : null))
     : el('div', { className: 'useracts' }, el('a', { className: 'primary pill', href: `#/chat/${u.id}` }, t('მიწერა')),

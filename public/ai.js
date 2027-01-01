@@ -28,6 +28,7 @@ function aiScreen() {
   app.replaceChildren(el('div', { className: 'chathead' }, back(), aiAvatar(),
     el('div', { className: 'whois' }, el('div', {}, el('b', {}, 'Nubo AI'), el('span', { className: 'muted' }, t('ხელოვნური ინტელექტი')))), clear), scroller, form);
 
+  keepBottom(scroller, box, input);
   function paint(error) {
     const list = aiHistory.get();
     clear.hidden = !list.length;

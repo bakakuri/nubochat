@@ -439,7 +439,8 @@ async function chatsScreen(id) {
   let chats = []; // არქივის გარეშე
   let stored = []; // არქივი: სტანდარტულად არსად ჩანს
   let shelf = false; // ჩამოქაჩვის შემდეგ საქაღალდე ჩანს
-  const pull = el('div', { className: 'pullhint', 'aria-hidden': 'true' }, icon('archive'), el('span', {}, t('არქივი')));
+  const pull = el('div', { className: 'pullhint', 'aria-hidden': 'true' }, el('span', { className: 'spinwrap' }, pullRing(), icon('archive')),
+    el('span', { className: 'idle' }, t('არქივი')), el('span', { className: 'busy' }, t('არქივი იტვირთება…')));
   const folder = el('a', { className: 'folder', href: '#/archive', hidden: true });
   const friends = el('div', { className: 'friends' });
   const list = el('div', { className: 'chatlist' });
@@ -448,8 +449,8 @@ async function chatsScreen(id) {
   const setup = needsSetup() && !setupHidden() ? el('div', { className: 'setup' },
     el('a', { href: '#/notify' }, t('შეტყობინებები და ზარები რომ მოვიდეს, დაასრულე გამართვა')),
     el('button', { type: 'button', 'aria-label': t('დახურვა'), onclick: () => { setupHidden(true); setup.remove(); } }, '✕')) : null;
-  const scroller = el('div', { className: 'scroll withfab' }, pull, setup || '', folder, friends, list);
-  pullDown(scroller, pull, () => { if (!shelf) { shelf = true; paint(); } });
+  const scroller = el('div', { className: 'scroll withfab' }, pull, setup || '', friends, folder, list);
+  pullDown(scroller, pull, () => { shelf = true; paint(); }, () => !shelf);
   const toggle = el('button', { type: 'button', className: 'tool', 'aria-label': t('ძებნა'), onclick: () => { lastSearch = null; location.hash = '#/search'; } }, icon('search'));
   const empty = el('div', { className: 'empty' }, el('img', { src: '/plane.webp', alt: '' }),
     el('p', {}, t('ჯერ ჩატი არ გაქვს. დააჭირე +-ს და მოძებნე მეგობარი მომხმარებლის სახელით.')), el('a', { className: 'primary pill', href: '#/new' }, t('ახალი ჩატი')));
@@ -672,7 +673,8 @@ async function chatScreen(id, peerId, isGroup) {
   const seen = new Map(); // id -> { msg, node }
   const older = el('button', { type: 'button', className: 'older', hidden: true, onclick: () => load(Math.min(...seen.keys())) }, t('ძველი შეტყობინებები'));
   box.append(older);
-  const toBottom = () => (scroller.scrollTop = scroller.scrollHeight);
+  let bottom = null; // keepBottom; ველი ქვემოთ იქმნება
+  const toBottom = () => (bottom ? bottom.down() : (scroller.scrollTop = scroller.scrollHeight));
   const atBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
 
   function meta(m) {
@@ -687,11 +689,11 @@ async function chatScreen(id, peerId, isGroup) {
     const mine = m.sender === me.id;
     const content = m.deleted ? el('i', { className: 'gone' }, icon('trash'), el('span', {},
       t('შეტყობინება წაიშალა') + (m.by ? ` · ${t('წაშალა: {name}', { name: m.by.name })}` : '') + (m.local ? ` (${t('მხოლოდ შენთან')})` : '')))
-      : m.photo ? el('a', { href: `/api/photos/${m.photo}`, target: '_blank' }, el('img', { src: `/api/photos/${m.photo}`, alt: t('ფოტო'), onload: () => { if (stick) toBottom(); } }))
+      : m.photo ? el('a', { href: `/api/photos/${m.photo}`, target: '_blank' }, el('img', { src: `/api/photos/${m.photo}`, alt: t('ფოტო'), onload: () => { if (bottom.stuck) toBottom(); } }))
       : m.voice ? voiceNode(m)
-      : m.round ? roundNode(m, () => { if (stick) toBottom(); })
+      : m.round ? roundNode(m, () => { if (bottom.stuck) toBottom(); })
       : m.lat != null ? locationNode(m)
-      : m.file ? fileNode(m, () => { if (stick) toBottom(); })
+      : m.file ? fileNode(m, () => { if (bottom.stuck) toBottom(); })
       : m.poll ? el('div', { className: 'pollbox' }, el('b', {}, `📊 ${m.body}`), pollFor(m))
       : m.body;
     const media = !m.deleted && (m.photo || m.lat != null || (m.file && isVideo(m.file)));
@@ -717,9 +719,7 @@ async function chatScreen(id, peerId, isGroup) {
       last = label;
     }
   }
-  let stick = true;
   let live = false; // პირველი ჩატვირთვის შემდეგ მოსული წერილები „ამოხტება“
-  scroller.addEventListener('scroll', () => (stick = atBottom()));
   function put(m) {
     const old = seen.get(m.id);
     if (old) {
@@ -772,7 +772,7 @@ async function chatScreen(id, peerId, isGroup) {
   function jump(messageId) {
     const found = seen.get(messageId);
     if (!found) return toast(t('ეს ძველი წერილია, ჯერ ჩატვირთე'));
-    stick = false;
+    bottom.release();
     found.node.scrollIntoView({ block: 'center' });
     found.node.classList.add('flash');
     setTimeout(() => found.node.classList.remove('flash'), 1400);
@@ -803,7 +803,8 @@ async function chatScreen(id, peerId, isGroup) {
     const first = !seen.size;
     const data = await api(`/api/messages?${isGroup ? 'group' : 'with'}=${peerId}${before ? `&before=${before}` : ''}`);
     if (id !== renderId) return;
-    const follow = first || (!before && atBottom());
+    // აპში დაბრუნებისას მოსული ახალი წერილიც ჩანს.
+    const follow = first || (!before && (atBottom() || data.messages.some((m) => !seen.has(m.id))));
     const height = scroller.scrollHeight;
     data.messages.forEach(put);
     greet();
@@ -924,6 +925,7 @@ async function chatScreen(id, peerId, isGroup) {
     }
   } });
   const shown = (message) => { if (id !== renderId) return; if (!seen.has(message.id)) put(message); toBottom(); };
+  bottom = keepBottom(scroller, box, input);
   const file = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
     const f = file.files[0];
     file.value = '';
@@ -1250,7 +1252,7 @@ async function chatScreen(id, peerId, isGroup) {
   view = {
     onMessage: (m) => {
       if (!here(m)) return;
-      const follow = m.sender === me.id || atBottom();
+      const follow = !seen.has(m.id) || atBottom(); // ახალი წერილი ყოველთვის ჩანს
       stopTyping(m.sender);
       // სტატუსი მხოლოდ მაშინ ჩანს, როცა თანამოსაუბრემ მოგწერა — პირველ პასუხზე ხელახლა ვკითხულობთ.
       if (!isGroup && !asked && !status && m.sender === peerId) {

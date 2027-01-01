@@ -7,6 +7,7 @@ const LANGS = {
   de: { locale: 'de-DE', name: 'Deutsch' },
 };
 const DICT = {
+  "არქივი იტვირთება…": ["Loading archive…", "Архив загружается…", "Archiv wird geladen…"],
   "შეტყობინებები და ზარები": ["Notifications and calls", "Уведомления и звонки", "Benachrichtigungen und Anrufe"],
   "შეტყობინებები და ზარები რომ მოვიდეს, დაასრულე გამართვა": ["Finish setup to receive notifications and calls", "Завершите настройку, чтобы получать уведомления и звонки", "Einrichtung abschließen, um Benachrichtigungen und Anrufe zu erhalten"],
   "10 წამში მოვა. ახლა დახურე აპი ან ჩააქვრე ეკრანი.": ["Arrives in 10 seconds. Close the app or turn the screen off now.", "Придёт через 10 секунд. Закройте приложение или погасите экран.", "Kommt in 10 Sekunden. Schließe jetzt die App oder schalte den Bildschirm aus."],

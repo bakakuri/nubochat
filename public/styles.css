@@ -1005,9 +1005,17 @@ html.dark .admark{background:#33334F}
 #app.entering .swiperow:nth-child(n+5)>.chat{animation-delay:.24s}
 .scroll.withfab{overscroll-behavior-y:contain}
 .pullhint{display:flex;flex:none;align-items:center;justify-content:center;gap:8px;height:0;overflow:hidden;color:#5443D6;font-size:13px;font-weight:700;transition:height .1s}
-.pullhint svg{width:22px;height:22px;transition:scale .15s}
-.pullhint.armed{color:#0B6680}
-.pullhint.armed svg{scale:1.35}
+.pullhint .spinwrap{position:relative;display:grid;place-items:center;width:38px;height:38px;flex:none}
+.pullhint .spinwrap>svg{grid-area:1/1}
+.pullhint .spinwrap>svg:not(.pullring){width:18px;height:18px}
+.pullring{width:38px;height:38px;rotate:-90deg}
+.pullring circle{fill:none;stroke-width:3;stroke-linecap:round}
+.pullring .base{stroke:rgba(109,74,255,.18)}
+.pullring .fill{stroke:#6D4AFF;stroke-dasharray:94.3;stroke-dashoffset:94.3}
+.pullhint.loading .fill{animation:pull-load 2s linear forwards}
+@keyframes pull-load{to{stroke-dashoffset:0}}
+.pullhint .busy,.pullhint.loading .idle{display:none}
+.pullhint.loading .busy{display:inline}
 .folder{display:flex;align-items:center;gap:12px;margin:12px 14px 2px;padding:10px 14px 10px 10px;border-radius:24px;border:1.5px dashed rgba(109,74,255,.5);background:linear-gradient(160deg,#F1EDFF,#E4F4FF);color:#15142B;box-shadow:0 4px 10px rgba(76,60,170,.10);animation:folder-in .35s cubic-bezier(.2,.9,.3,1.3)}
 .folder[hidden]{display:none}
 .folder .tile{width:48px;height:48px}

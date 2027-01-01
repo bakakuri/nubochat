@@ -153,22 +153,66 @@ function swipeRow(c, node, done) {
   return wrap;
 }
 // სიის თავში ქვემოთ ჩამოქაჩვა: აჩენს დამალულ არქივს.
-function pullDown(scroller, hint, reveal) {
-  let from = null, dist = 0;
-  const end = () => { if (from !== null && dist > 70) reveal(); from = null; dist = 0; hint.style.height = ''; hint.classList.remove('armed'); };
-  scroller.addEventListener('touchstart', (e) => { from = scroller.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; dist = 0; }, { passive: true });
+function pullDown(scroller, hint, reveal, ready) {
+  const HOLD = 2000; // ამდენ ხანს უნდა გეჭიროს ჩამოქაჩული
+  let from = null, timer = 0;
+  const stop = () => { clearTimeout(timer); timer = 0; hint.classList.remove('loading'); };
+  const reset = () => { stop(); from = null; hint.style.height = ''; };
+  const wait = () => {
+    if (timer) return;
+    hint.classList.add('loading');
+    timer = setTimeout(() => { reset(); navigator.vibrate?.(30); reveal(); }, HOLD);
+  };
+  scroller.addEventListener('touchstart', (e) => { stop(); from = ready() && scroller.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
   scroller.addEventListener('touchmove', (e) => {
     if (from === null) return;
-    dist = e.touches[0].clientY - from;
-    if (dist <= 0 || scroller.scrollTop > 0) { hint.style.height = ''; dist = 0; return; }
+    const dist = e.touches[0].clientY - from;
+    if (dist <= 0 || scroller.scrollTop > 0) { stop(); hint.style.height = ''; return; }
     e.preventDefault();
     hint.style.height = `${Math.min(62, dist * 0.6)}px`;
-    hint.classList.toggle('armed', dist > 70);
+    if (dist > 70) wait(); else if (dist < 55) stop();
   }, { passive: false });
-  scroller.addEventListener('touchend', end);
-  scroller.addEventListener('touchcancel', end);
-  // კომპიუტერზე: სიის თავში ბორბლით ზემოთ.
-  scroller.addEventListener('wheel', (e) => { if (scroller.scrollTop <= 0 && e.deltaY < -20) reveal(); }, { passive: true });
+  scroller.addEventListener('touchend', reset);
+  scroller.addEventListener('touchcancel', reset);
+  // კომპიუტერზე: სიის თავში ბორბლით ზემოთ; ქვემოთ დატრიალება აუქმებს.
+  scroller.addEventListener('wheel', (e) => {
+    if (e.deltaY > 0) return reset();
+    if (ready() && scroller.scrollTop <= 0 && e.deltaY < -20) { hint.style.height = '62px'; wait(); }
+  }, { passive: true });
+}
+// „იტვირთება“ რგოლი, რომელიც 2 წამში ივსება.
+function pullRing() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 36 36');
+  svg.setAttribute('class', 'pullring');
+  for (const name of ['base', 'fill']) {
+    const circle = document.createElementNS(ns, 'circle');
+    for (const [k, v] of [['cx', 18], ['cy', 18], ['r', 15], ['class', name]]) circle.setAttribute(k, v);
+    svg.append(circle);
+  }
+  return svg;
+}
+
+// ჩატი ბოლო წერილთან რჩება: კლავიატურა იხსნება თუ იკეტება, ფოტო იტვირთება, პასუხის ზოლი ჩნდება.
+// მხოლოდ ძველ წერილებზე ასულს არ ვაწუხებთ, სანამ ახალი არ მოვა ან ველს არ შეეხება.
+function keepBottom(scroller, content, input) {
+  let stuck = true;
+  let height = 0;
+  const down = () => { stuck = true; scroller.scrollTop = scroller.scrollHeight; };
+  // ზომის ცვლილების დროს მოსული „scroll“ ადამიანის მოძრაობა არ არის.
+  scroller.addEventListener('scroll', () => {
+    if (scroller.clientHeight === height) stuck = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+  });
+  const watch = new ResizeObserver(() => {
+    height = scroller.clientHeight;
+    if (stuck) scroller.scrollTop = scroller.scrollHeight;
+  });
+  watch.observe(scroller);
+  watch.observe(content);
+  input.addEventListener('focus', down);
+  input.addEventListener('click', down);
+  return { down, release: () => (stuck = false), get stuck() { return stuck; } };
 }
 
 // ---- მრგვალი ვიდეო-შეტყობინება ----

@@ -455,7 +455,7 @@ async function chatsScreen(id) {
   const empty = el('div', { className: 'empty' }, el('img', { src: '/plane.webp', alt: '' }),
     el('p', {}, t('ჯერ ჩატი არ გაქვს. დააჭირე +-ს და მოძებნე მეგობარი მომხმარებლის სახელით.')), el('a', { className: 'primary pill', href: '#/new' }, t('ახალი ჩატი')));
   app.replaceChildren(
-    appbar(toggle, el('a', { href: '#/new', className: 'tool accent', 'aria-label': t('ახალი ჩატი') }, icon('plus'))),
+    appbar(toggle, el('a', { href: '#/people', className: 'tool', 'aria-label': t('მომხმარებლები') }, icon('users')), el('a', { href: '#/new', className: 'tool accent', 'aria-label': t('ახალი ჩატი') }, icon('plus'))),
     scroller, aiButton(), nav('chats'));
 
   function paint() {
@@ -1242,7 +1242,7 @@ async function chatScreen(id, peerId, isGroup) {
   const official = isGroup ? info.group.official : null;
   const linked = isGroup && !official;
   app.replaceChildren(el('div', { className: 'chathead' }, back(official ? (official.startsWith('l:') ? '#/nubo/lang' : '#/nubo/lounge') : '#/'), pic,
-    el(linked ? 'a' : 'div', { className: 'whois', ...(linked ? { href: `#/groupinfo/${peerId}` } : {}) }, el('div', {}, title, sub), linked ? icon('next') : null),
+    el(linked || !isGroup ? 'a' : 'div', { className: 'whois', ...(linked ? { href: `#/groupinfo/${peerId}` } : isGroup ? {} : { href: `#/u/${peerId}` }) }, el('div', {}, title, sub), linked ? icon('next') : null),
     ...(isGroup || info.blocked ? [] : callButtons(info.user)),
     ...(isGroup ? [] : [el('button', { type: 'button', className: 'callmini', 'aria-label': t('მენიუ'), onclick: () => userMenu(info.user, info.blocked, () => render(), muteItem()) }, icon('more'))])),
   pinBar, scroller, cam, upBar, replyBar, editBar, ...(info.blocked ? [el('div', { className: 'blockbar' }, el('span', {}, t('ეს ადამიანი დაბლოკილი გყავს.')),
@@ -1321,10 +1321,12 @@ function profileScreen() {
     await api('/api/status', { method: 'POST', body: { show } });
     me.showStatus = show;
   });
+  const shutSwitch = closedSwitch(false);
   const screen = renderId;
   api('/api/me').then((data) => {
     me.showStatus = data.showStatus;
     statusSwitch.setAttribute('aria-checked', String(data.showStatus));
+    shutSwitch.setAttribute('aria-checked', String(!!data.closed));
     // ადმინად დანიშვნა ან მოხსნა აპის გადატვირთვის გარეშეც ჩანს.
     if (screen === renderId && !!data.user.admin !== !!me.admin) { me.admin = data.user.admin; profileScreen(); }
   }).catch(() => {});
@@ -1336,6 +1338,8 @@ function profileScreen() {
     me.hasCode ? null : el('p', { className: 'warn' }, t('აღდგენის კოდი ჯერ არ გაქვს. აიღე, რომ პაროლი არ დაგეკარგოს.')),
     el('div', { className: 'settings' },
       me.admin ? setting('crown', t('ადმინ პანელი'), { href: '#/admin' }) : null,
+      setting('user', t('ჩემი გვერდი: ანკეტა და ალბომი'), { href: `#/u/${me.id}` }),
+      setting('users', t('მომხმარებლები'), { href: '#/people' }),
       setting('globe', t('ენა'), {}, langSwitch(profileScreen)),
       setting('bell', t('შეტყობინებები და ზარები'), { href: '#/notify' }, needsSetup() ? el('span', { className: 'badge' }, '!') : undefined),
       setting('lock', me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება'), { onclick: askCode }),
@@ -1344,7 +1348,8 @@ function profileScreen() {
     el('div', { className: 'settings' },
       setting('moon', t('მუქი რეჟიმი'), {}, toggleSwitch(isDark(), t('მუქი რეჟიმი'), setTheme)),
       setting('spark', t('ანიმაციები'), {}, toggleSwitch(Motion.on, t('ანიმაციები'), Motion.set)),
-      setting('eye', t('ონლაინ სტატუსის ჩვენება'), {}, statusSwitch)),
+      setting('eye', t('ონლაინ სტატუსის ჩვენება'), {}, statusSwitch),
+      setting('lock', t('დახურული პროფილი'), {}, shutSwitch)),
     el('div', { className: 'settings' },
       setting('qr', t('ჩემი QR კოდი'), { href: '#/qr' }),
       setting('alert', t('SOS კონტაქტები'), { onclick: () => sosContacts() }),
@@ -1361,7 +1366,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin', '#/notify'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin', '#/notify', '#/people', '#/anketa'].includes(location.hash) || /^#\/u\/\d+$/.test(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
@@ -1375,6 +1380,7 @@ async function render() {
   const route = /^#\/(chat|group|groupinfo)\/(\d+)$/.exec(location.hash);
   const waiting = added ? added[1] : ['', '#', '#/'].includes(location.hash) ? pendingAdd.get() : null;
   const spacePage = /^#\/space\/(\d+)$/.exec(location.hash);
+  const userPage = /^#\/u\/(\d+)$/.exec(location.hash);
   const own = /^#\/nubo\/(video|cinema|film|collection|lang|lounge|games)(?:\/([a-z0-9]+))?$/.exec(location.hash);
   const code = invited ? invited[1] : ['', '#', '#/'].includes(location.hash) ? pendingSpace.get() : null;
   try {
@@ -1397,6 +1403,9 @@ async function render() {
     else if (location.hash === '#/blocked') await blockedScreen(id);
     else if (location.hash === '#/admin' && me.admin) await adminScreen(id);
     else if (location.hash === '#/profile') profileScreen();
+    else if (location.hash === '#/people') await peopleScreen(id);
+    else if (location.hash === '#/anketa') await anketaScreen(id);
+    else if (userPage) await userScreen(id, Number(userPage[1]));
     else await chatsScreen(id);
   } catch (e) {
     toast(e.message);

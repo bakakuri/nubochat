@@ -24,7 +24,9 @@ function reportSheet(user, message, done) {
 }
 // ადამიანის მენიუ: საუბრის თავში და ჯგუფის წევრებთან.
 function userMenu(user, blocked, done, extra = []) {
+  const page = `#/u/${user.id}`;
   sheet([...extra,
+    ...(location.hash === page ? [] : [[t('პროფილის ნახვა'), () => { location.hash = page; }]]),
     blocked ? [t('განბლოკვა'), async () => { try { await setBlocked(user, false); done?.(); } catch (e) { toast(e.message); } }]
       : [t('დაბლოკვა'), () => confirmBlock(user, done), true],
     [t('საჩივარი'), () => reportSheet(user, undefined, done), true],

@@ -1111,3 +1111,53 @@ html.dark .setup{background:#3a2d12;color:#ffd98a}
 .notify .state.bad{background:#e5484d}
 .notify .state.ask{background:#e89b1c}
 .notifytests{display:flex;flex-direction:column;gap:10px;width:100%;margin-top:6px}
+
+/* ---- მომხმარებლები, პროფილის გვერდი, ალბომი ---- */
+.person .far{flex:none;font-size:12px;font-weight:700;color:#5443D6;background:#F1EFFF;border-radius:10px;padding:4px 8px}
+.person .shut{flex:none;display:flex;color:#8A8BA3}
+.person .shut svg{width:18px;height:18px}
+.placebar{display:flex;align-items:center;gap:10px;margin:4px 16px 8px;padding:10px 12px;border-radius:20px;background:#F1EFFF;color:#45436A;font-size:13px;line-height:1.35}
+.placebar:empty{display:none}
+.placebar p{flex:1;min-width:0;margin:0}
+.placebar button{flex:none;display:flex;align-items:center;gap:6px;max-width:46%;min-height:40px;padding:6px 12px;border-radius:16px;font-weight:700;font-size:13px;background:linear-gradient(135deg,#6D4AFF,#0B7FA8);color:#fff}
+.placebar button.placeoff{background:#fff;color:#5443D6}
+.placebar button svg{flex:none;width:16px;height:16px}
+.userpage .me small.far{font-weight:700;color:#5443D6}
+.userpage>.primary{align-self:center}
+.useracts{display:flex;align-items:center;justify-content:center;gap:10px}
+.setting .name small{display:block;font-weight:400;font-size:12px;color:#6B6C85}
+.settings.info .name{white-space:pre-wrap;overflow-wrap:anywhere}
+.shutnote .tile{width:56px;height:56px;border-radius:20px;background:#F1EFFF;color:#5443D6}
+.albumempty{margin:0;padding:6px 12px;text-align:center;font-size:13px;color:#55566E}
+.album{display:flex;flex-direction:column;gap:10px;flex:none}
+.albumtabs{display:flex;gap:6px;padding:4px;border-radius:20px;background:#F1EFFF}
+.albumtabs button{flex:1;min-height:40px;border-radius:16px;font-weight:700;font-size:14px;color:#45436A}
+.albumtabs button.on{background:linear-gradient(135deg,#6D4AFF,#0B7FA8);color:#fff}
+.albumbusy{margin:0;text-align:center;font-weight:600;color:#5443D6}
+.albumgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.albumgrid .albumempty{grid-column:1/-1}
+.albumgrid>button{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;padding:0;background:#E9E7FB}
+.albumgrid img,.albumgrid video{width:100%;height:100%;object-fit:cover;pointer-events:none;display:block}
+.albumgrid .shot i{position:absolute;inset:0;margin:auto;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(21,20,43,.55);color:#fff}
+.albumgrid .shot i svg{width:18px;height:18px}
+.albumgrid .albumadd{display:flex;align-items:center;justify-content:center;border:2px dashed #B9B2F2;background:rgba(255,255,255,.7);color:#5443D6}
+.albumadd svg{width:28px;height:28px}
+.shade.viewer{flex-direction:column;align-items:center;justify-content:center;background:rgba(8,8,16,.96)}
+.viewer .viewbar{position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between}
+.viewer img,.viewer video{max-width:100%;max-height:82vh;object-fit:contain}
+.anketa{display:flex;flex-direction:column;gap:12px;padding:6px 16px 20px}
+.anketafield{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px}
+.anketafield .field{width:100%;font-weight:400;font-size:16px}
+.anketa textarea.field{min-height:104px;padding:12px 14px;resize:vertical;line-height:1.4}
+.birth{display:grid;grid-template-columns:1fr 1.5fr 1.2fr;gap:8px}
+html.dark :is(.placebar,.albumtabs,.person .far,.shutnote .tile){background:#23233A;color:#C9C6FF}
+html.dark .placebar button.placeoff{background:#34345A;color:#fff}
+html.dark .albumgrid>button{background:#23233A}
+html.dark .albumgrid .albumadd{border-color:#5A55A0;color:#C9C6FF}
+html.dark :is(.albumempty,.setting .name small){color:#A9ABC8}
+html.dark .albumtabs button{color:#C9C6FF}
+html.dark .albumtabs button.on{color:#fff}
+html.dark .userpage .me small.far{color:#C9C6FF}
+html.dark .anketa .field{background:#23233A;border-color:rgba(255,255,255,.1);color:#ECECF8}
+.anketa .field{margin:0}
+.anketa textarea.field{height:auto;border-radius:20px}

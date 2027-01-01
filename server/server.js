@@ -14,6 +14,7 @@ const safetyModule = require('./safety');
 const accountModule = require('./account');
 const sosModule = require('./sos');
 const nearbyModule = require('./nearby');
+const peopleModule = require('./people');
 const nuboModule = require('./nubo');
 const extrasModule = require('./extras');
 const spacesModule = require('./spaces');
@@ -523,7 +524,10 @@ async function api(req, res, url) {
     for (const s of streams.get(me.id) || []) if (s.token === t) s.res.end();
     return send(res, 200, {}, { 'Set-Cookie': cookie(req, '', 0) });
   }
-  if (route === 'GET /api/me') return send(res, 200, { user: me, showStatus: !q('SELECT hide_status FROM users WHERE id = ?').get(me.id).hide_status });
+  if (route === 'GET /api/me') {
+    const mine = q('SELECT hide_status, closed FROM users WHERE id = ?').get(me.id);
+    return send(res, 200, { user: me, showStatus: !mine.hide_status, closed: !!mine.closed });
+  }
   if (route === 'POST /api/recovery-code') { // ახალი კოდი პროფილიდან: საჭიროა მიმდინარე პაროლი
     const b = await readJson(req);
     limit(`code:${me.id}`, 8, 600000);
@@ -807,6 +811,7 @@ async function api(req, res, url) {
   if (await nubo.handle(route, req, res, url, me) !== false) return;
   if (await extras.handle(route, req, res, url, me) !== false) return;
   if (await search.handle(route, req, res, url, me) !== false) return;
+  if (await people.handle(route, req, res, url, me) !== false) return;
   if (await panel.handle(route, req, res, url, me) !== false) return;
   throw new Fail(404, 'ვერ მოიძებნა');
 }
@@ -831,8 +836,9 @@ const nubo = nuboModule({ db, q, Fail, limit, push, send, readJson, data: DATA, 
   readBody, imageType, saveFile, removeFile, photos: PHOTOS });
 
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
-  onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); } });
+  onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); people.forget(userId); } });
 
+const people = peopleModule({ db, q, Fail, limit, send, readJson, safety, extras, photos: PHOTOS, imageType, removeFile, sendFile });
 const search = searchModule({ q, Fail, limit, send, chatList, spaces, nubo });
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
   erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });

@@ -1418,6 +1418,18 @@ function enablePush() {
   api('/api/push-config').then(({ config }) => config && window.NuboNative.enablePush(JSON.stringify(config))).catch(() => {});
   // ცოტა ხანში სერვერს ვატყობინებთ, რა არის ჩართული ტელეფონში.
   setTimeout(() => { if (me) api('/api/push/report', { method: 'POST', body: { app: window.NuboNative.actions?.() || 0, status: phoneStatus() } }).catch(() => {}); }, 6000);
+  clearTimeout(pushRetry);
+  pushRetry = setTimeout(retryPush, 30000);
+}
+// Google-მა მისამართი ვერ გასცა (მაგ. SERVICE_NOT_AVAILABLE): თვითონვე ვცდით ხელახლა,
+// სულ უფრო იშვიათად. ნებართვის გარეშე არ ვცდით, რომ ფანჯარა თავიდან არ ამოხტეს.
+let pushRetry = 0;
+let pushTries = 0;
+function retryPush() {
+  const phone = phoneStatus();
+  if (!me || !phone?.error || !phone.notify) { pushTries = 0; return; }
+  if (pushTries >= 6) return;
+  pushRetry = setTimeout(enablePush, 15000 * 2 ** pushTries++);
 }
 window.nuboPushToken = (token) => {
   // actions: აპს შეუძლია ღილაკებიანი შეტყობინების აწყობა.
@@ -1431,6 +1443,7 @@ document.addEventListener('visibilitychange', () => {
   sendPresence();
   if (document.hidden || !me) return;
   if (!events || events.readyState === EventSource.CLOSED) connect();
+  if (phoneStatus()?.error) { pushTries = 0; enablePush(); }
   view.refresh?.()?.catch(() => {});
 });
 // სხვა ფაილები (სივრცეები, ზარები, რუკა) ჯერ ჩაიტვირთოს.

@@ -21,6 +21,7 @@ function el(tag, props = {}, ...kids) {
 const ICONS = {
   chat: 'M4 5h16v11H9l-5 4z', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   pin: 'M12 21s7-6 7-12a7 7 0 10-14 0c0 6 7 12 7 12zM12 11.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z',
+  mail: 'M4 5h16a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1zM3.5 6.5L12 13l8.5-6.5',
   phone: 'M5 4h4l2 5-3 2a11 11 0 005 5l2-3 5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0', plus: 'M12 5v14M5 12h14', back: 'M15 5l-7 7 7 7',
   photo: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4', send: 'M4 12l16-8-6 16-2-6z',
@@ -209,13 +210,27 @@ function clouds() {
     ...[1, 2, 3, 4, 5, 6].map((n) => el('img', { src: '/cloud.webp', alt: '', className: `puff${n}` })),
     el('img', { src: '/cloud-bank.webp', alt: '', className: 'bank' }), el('div', { className: 'fade' }));
 }
-const brand = () => el('div', { className: 'brand glass-light' }, logo(), 'Nubo');
+// ჰეადერის „Nubo“ მთავარ გვერდზე აბრუნებს; მთავარზე — სიის თავში ადის.
+const toHome = (e) => {
+  if (!['', '#', '#/'].includes(location.hash)) return;
+  e.preventDefault();
+  app.querySelector('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+};
+const homeLink = (className, ...kids) => el('a', { href: '#/', className, onclick: toHome }, ...kids);
+const brand = () => homeLink('brand glass-light', logo(), 'Nubo');
 const inApp = () => navigator.userAgent.includes('NuboApp');
 // ღრუბლიანი ილუსტრაცია (art-*.webp).
 const illo = (name, extra = '') => el('img', { src: `/art-${name}.webp`, alt: '', className: `illo ${extra}`.trim() });
 // მთავარი გვერდების ჰეადერი: ლოგო და ამ გვერდის ღილაკები.
 const logo = () => el('span', { className: 'logo' }, el('img', { src: '/icon-192.png', alt: '' }), el('img', { src: '/art-santa-hat.webp', alt: '', className: 'santa' }));
-const appbar = (...actions) => el('header', { className: 'appbar' }, logo(), el('b', {}, 'Nubo'), el('span', { className: 'fill' }), ...actions);
+const appbar = (...actions) => el('header', { className: 'appbar' }, homeLink('home', logo(), el('b', {}, 'Nubo')), el('span', { className: 'fill' }), ...actions);
+// ჰეადერი ყველა გვერდზეა: თუ ეკრანს თავისი არ აქვს, დაბალ ვარიანტს ვუმატებთ.
+new MutationObserver(() => {
+  if (!me || newCode || !app.firstElementChild || app.querySelector(':scope > .appbar')) return;
+  const bar = appbar();
+  bar.classList.add('slim');
+  app.prepend(bar);
+}).observe(app, { childList: true });
 
 // ---- პირველი გვერდი ----
 function welcomeScreen() {
@@ -325,7 +340,7 @@ function askCode() {
 // ---- კონფიდენციალურობა ----
 function privacyScreen() {
   app.replaceChildren(clouds(), el('div', { className: 'scroll public' }, el('div', { className: 'landing' },
-    el('div', { className: 'lhead' }, back(me ? '#/profile' : '#/'), langSwitch(privacyScreen)),
+    el('div', { className: 'lhead' }, back(me ? '#/profile' : '#/'), me ? null : brand(), langSwitch(privacyScreen)),
     el('h1', {}, t('კონფიდენციალურობა')),
     el('div', { className: 'policy glass-light' }, ...PRIVACY[lang].flatMap(([title, text]) => [el('h2', {}, title), el('p', {}, text)])))));
 }
@@ -353,21 +368,24 @@ function chatRow(c) {
   const mark = c.deleted ? null : c.voice ? 'mic' : c.photo ? 'photo' : c.file ? 'clip' : null;
   const text = c.grp && !c.last ? t('ახალი ჯგუფი') : who + preview(c) + (mark === 'mic' && c.dur ? ` · ${duration(c.dur)}` : '');
   const flag = (name, label) => el('span', { className: 'flag', role: 'img', 'aria-label': t(label) }, icon(name));
-  return el('a', { className: `chat${c.unread ? ' unread' : ''}${c.muted ? ' muted-chat' : ''}`, href: c.grp ? `#/group/${c.id}` : `#/chat/${c.id}` },
-    el('span', { className: 'facewrap' }, face(c), c.online ? el('i', { className: 'dot', role: 'img', 'aria-label': t('ონლაინ') }) : null),
-    el('div', { className: 'mid' }, el('div', { className: 'title' }, el('b', {}, c.name), c.muted ? flag('quiet', 'ხმა გათიშულია') : null),
-      el('div', { className: 'prev' }, mark ? icon(mark) : null, el('span', {}, text))),
+  // ჯგუფი და სივრცე ჩვეულებრივი ჩატისგან განსხვავებულად ჩანს.
+  const kind = c.space ? 'ofspace' : c.grp ? 'ofgroup' : '';
+  // ბოლო ზარი თუ წერილზე ახალია, სწორედ ის ჩანს.
+  const call = c.call && (c.call.missed ? 'გამოტოვებული ზარი' : c.call.video ? 'ვიდეოზარი' : 'ხმის ზარი');
+  return el('a', { className: `chat${kind ? ` many ${kind}` : ''}${c.unread ? ' unread' : ''}${c.muted ? ' muted-chat' : ''}`, href: c.grp ? `#/group/${c.id}` : `#/chat/${c.id}` },
+    el('span', { className: 'facewrap' }, face(c), c.online ? el('i', { className: 'dot', role: 'img', 'aria-label': t('ონლაინ') }) : null,
+      c.unread ? el('i', { className: 'letter', role: 'img', 'aria-label': t('წაუკითხავი') }, icon('mail')) : null),
+    el('div', { className: 'mid' }, el('div', { className: 'title' }, el('b', {}, c.name),
+      kind ? el('span', { className: 'kind' }, icon('users'), t(kind === 'ofspace' ? 'სივრცე' : 'ჯგუფი')) : null,
+      c.muted ? flag('quiet', 'ხმა გათიშულია') : null),
+      el('div', { className: 'prev' }, call ? icon(c.call.video ? 'video' : 'phone') : mark ? icon(mark) : null, el('span', {}, call ? t(call) : text))),
     el('div', { className: 'side' }, el('span', {}, when(c.created)), c.unread ? el('span', { className: 'badge' }, String(c.unread)) : c.pinned ? flag('tack', 'დაპინულია') : null));
 }
-const FILTERS = [['all', 'ყველა', 'ჯერ ჩატი არ გაქვს'], ['unread', 'წაუკითხავი', 'წაუკითხავი წერილი არ არის'], ['groups', 'ჯგუფები', 'ჯგუფი ჯერ არ გაქვს']];
 async function chatsScreen(id) {
   let chats = [];
-  let filter = 'all';
   let term = '';
   const friends = el('div', { className: 'friends' });
   const list = el('div', { className: 'chatlist' });
-  const tabs = FILTERS.map(([key, label]) => el('button', { type: 'button', onclick: () => { filter = key; paint(); } }, t(label)));
-  const segments = el('div', { className: 'segments', role: 'group' }, ...tabs);
   const find = el('input', { className: 'find', type: 'search', hidden: true, placeholder: t('მოძებნე ჩატი'), 'aria-label': t('მოძებნე ჩატი'), oninput: () => { term = find.value.trim().toLowerCase(); paint(); } });
   const toggle = el('button', { type: 'button', className: 'tool', 'aria-label': t('ძებნა'), 'aria-expanded': 'false', onclick: () => {
     find.hidden = !find.hidden;
@@ -378,22 +396,20 @@ async function chatsScreen(id) {
     el('p', {}, t('ჯერ ჩატი არ გაქვს. დააჭირე +-ს და მოძებნე მეგობარი მომხმარებლის სახელით.')), el('a', { className: 'primary pill', href: '#/new' }, t('ახალი ჩატი')));
   app.replaceChildren(
     appbar(toggle, el('a', { href: '#/new', className: 'tool accent', 'aria-label': t('ახალი ჩატი') }, icon('plus'))),
-    find, el('div', { className: 'scroll' }, aiCard(), friends, segments, list), nav('chats'));
+    find, el('div', { className: 'scroll withfab' }, friends, list), aiButton(), nav('chats'));
 
   function paint() {
-    const none = !chats.length;
-    toggle.hidden = segments.hidden = none;
-    if (none) { friends.hidden = true; list.replaceChildren(empty); return; }
+    toggle.hidden = !chats.length;
     // მეგობრების რიგი: ბოლო პირადი ჩატები, ფერადი რგოლი = წაუკითხავი.
-    const people = term || filter !== 'all' ? [] : chats.filter((c) => !c.grp).slice(0, 12);
+    const people = term ? [] : chats.filter((c) => !c.grp).slice(0, 12);
     friends.hidden = !people.length;
     friends.replaceChildren(...people.map((c) => el('a', { className: c.unread ? 'friend unread' : 'friend', href: `#/chat/${c.id}` },
       el('span', { className: 'facewrap' }, el('span', { className: 'ring' }, avatar(c)), c.online ? el('i', { className: 'dot' }) : null), el('small', {}, c.name.split(' ')[0]))));
-    tabs.forEach((tab, i) => { const on = FILTERS[i][0] === filter; tab.className = on ? 'on' : ''; tab.setAttribute('aria-pressed', String(on)); });
-    const shown = chats.filter((c) => (filter === 'unread' ? c.unread : filter === 'groups' ? c.grp : true) && (!term || c.name.toLowerCase().includes(term)));
+    if (!chats.length) return list.replaceChildren(empty);
+    // სერვერი უკვე ბოლო წერილის ან ზარის მიხედვით ალაგებს (დაპინული თავშია).
+    const shown = chats.filter((c) => !term || c.name.toLowerCase().includes(term));
     const row = (c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return node; };
-    list.replaceChildren(...(shown.length ? shown.map(row)
-      : [term ? el('div', { className: 'empty' }, illo('search'), el('p', {}, t('ვერაფერი მოიძებნა'))) : el('p', { className: 'nothing' }, t(FILTERS.find((f) => f[0] === filter)[2]))]));
+    list.replaceChildren(...(shown.length ? shown.map(row) : [el('div', { className: 'empty' }, illo('search'), el('p', {}, t('ვერაფერი მოიძებნა')))]));
   }
   async function load() {
     const data = await api('/api/chats');
@@ -403,7 +419,7 @@ async function chatsScreen(id) {
   }
   let pending = 0;
   const soon = () => { clearTimeout(pending); pending = setTimeout(() => load().catch(() => {}), 300); };
-  view = { onMessage: load, onUpdate: load, onRead: load, onGroup: load, onPresence: soon, refresh: load };
+  view = { onMessage: load, onUpdate: load, onRead: load, onGroup: load, onPresence: soon, onCallEnd: soon, refresh: load };
   await load();
 }
 

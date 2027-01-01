@@ -86,6 +86,7 @@ function callScreen(c) {
 }
 
 function closeCall(text) {
+  setTimeout(() => view.onCallEnd?.(), 300); // სიაში ბოლო ზარი ადის
   const c = call;
   if (!c) return;
   call = null;

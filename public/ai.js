@@ -10,12 +10,11 @@ const aiAvatar = () => el('span', { className: 'aiface', 'aria-hidden': 'true' }
 let aiOn = false; // სერვერზე გასაღები წერია თუ არა
 let aiBusy = false;
 
-// ჩატების სიის თავში: ჩანს მხოლოდ თუ AI ჩართულია.
-function aiCard() {
-  const card = el('a', { className: 'aicard', href: '#/ai', hidden: !aiOn }, aiAvatar(),
-    el('span', {}, el('b', {}, 'Nubo AI'), el('small', {}, t('ჰკითხე, რაც გინდა'))), icon('next'));
-  api('/api/ai').then((r) => { aiOn = r.enabled; card.hidden = !aiOn; }).catch(() => {});
-  return card;
+// ჩატების გვერდზე ქვედა კუთხის პატარა ღილაკი: ჩანს მხოლოდ თუ AI ჩართულია.
+function aiButton() {
+  const button = el('a', { className: 'aifab', href: '#/ai', hidden: !aiOn, 'aria-label': 'Nubo AI', title: 'Nubo AI' }, icon('spark'), el('b', {}, 'AI'));
+  api('/api/ai').then((r) => { aiOn = r.enabled; button.hidden = !aiOn; }).catch(() => {});
+  return el('div', { className: 'fabdock' }, button);
 }
 
 function aiScreen() {

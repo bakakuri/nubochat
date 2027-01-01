@@ -481,7 +481,16 @@ async function api(req, res, url) {
       WHERE x.room_id = ? AND x.user_id != ? ORDER BY x.added, x.rowid LIMIT 2`);
     for (const g of groups) g.faces = faces.all(g.id, me.id);
     const mine = extras.prefs(me.id);
-    for (const c of direct) c.online = !!extras.status(c.id, me.id)?.online;
+    // ბოლო ზარიც „საუბარია“: ჩატს სიის თავში სწევს.
+    const lastCall = q('SELECT video, created, callee, answered FROM calls WHERE (caller = ?1 AND callee = ?2) OR (caller = ?2 AND callee = ?1) ORDER BY id DESC LIMIT 1');
+    for (const c of direct) {
+      c.online = !!extras.status(c.id, me.id)?.online;
+      const call = lastCall.get(me.id, c.id);
+      if (call && call.created > c.created) {
+        c.created = call.created;
+        c.call = { video: !!call.video, missed: !call.answered && call.callee === me.id };
+      }
+    }
     const chats = [...direct, ...groups];
     for (const c of chats) {
       const p = mine.get(c.grp ? `g${c.id}` : String(c.id));

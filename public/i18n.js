@@ -192,6 +192,7 @@ const DICT = {
   'ვის დაურეკავ?': ['Who do you want to call?', 'Кому позвонить?', 'Wen möchtest du anrufen?'],
   'ჯერ ვინმეს მიწერე — დარეკვა მიმოწერის შემდეგ შეიძლება.': ['Message someone first — you can call once you have chatted.', 'Сначала напишите кому-нибудь — звонить можно после переписки.', 'Schreib zuerst jemandem — anrufen kannst du nach dem Chatten.'],
   'გამოტოვებული': ['Missed', 'Пропущенные', 'Verpasst'],
+  'გამოტოვებული ზარი': ['Missed call', 'Пропущенный звонок', 'Verpasster Anruf'],
   'გამავალი': ['Outgoing', 'Исходящий', 'Ausgehend'],
   'შემომავალი': ['Incoming', 'Входящий', 'Eingehend'],
   'გამოტოვებული ზარი არ გაქვს.': ['No missed calls.', 'Пропущенных звонков нет.', 'Keine verpassten Anrufe.'],

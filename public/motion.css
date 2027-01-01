@@ -89,8 +89,8 @@
 nav .on .pic>img{animation:navpop .45s cubic-bezier(.3,1.7,.5,1),bob 3.2s ease-in-out .5s infinite}
 @keyframes bob{50%{translate:0 -3px}}
 .empty img{animation:float 6s ease-in-out infinite}
-.aicard{background-size:220% 100%,100% 100%;animation:shimmer 9s ease-in-out infinite alternate}
-@keyframes shimmer{from{background-position:0 0,0 0}to{background-position:100% 0,0 0}}
+.aifab>svg{animation:twirl 9s ease-in-out infinite}
+.facewrap .letter{animation:badge 2.4s ease-in-out infinite}
 .tool.accent>svg{animation:twirl 9s ease-in-out infinite}
 @keyframes twirl{0%,88%{rotate:0deg}100%{rotate:180deg}}
 
@@ -157,7 +157,7 @@ html.away .holiday *{animation-play-state:paused}
 /* ადმინის გადამრთველები */
 html.no-orbs .orb,html.no-clouds .drift,html.no-bubbles .mote,html.no-plane .flyer,html.no-details .dot::after{display:none}
 html.no-clouds .clouds img{animation:none}
-html.no-details :is(.friend.unread .ring,.chat .badge,.navbadge,.profile .ring,.empty img,.aicard,.tool.accent>svg,.hero,.art){animation:none}
+html.no-details :is(.friend.unread .ring,.chat .badge,.navbadge,.profile .ring,.empty img,.aifab>svg,.facewrap .letter,.tool.accent>svg,.hero,.art){animation:none}
 html.no-details nav .on .pic>img{animation:navpop .45s cubic-bezier(.3,1.7,.5,1)}
 
 /* გამორთვა: პროფილიდან ან ტელეფონის „ანიმაციების გარეშე“ პარამეტრით */

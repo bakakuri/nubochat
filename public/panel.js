@@ -6,7 +6,7 @@ async function adminScreen(id) {
   const body = el('div', { className: 'adminbody' });
   const TABS = [['stats', 'მიმოხილვა'], ['reports', 'საჩივრები'], ['users', 'მომხმარებლები'], ['spaces', 'სივრცეები'], ['nubo', 'ნუბოს სივრცეები'], ['design', 'დიზაინი']];
   const tabs = TABS.map(([key, label]) => el('button', { type: 'button', 'data-tab': key, onclick: () => { adminTab = key; show().catch((e) => toast(e.message)); } }, t(label)));
-  app.replaceChildren(subhead('#/profile', t('ადმინ პანელი')), el('div', { className: 'segments admintabs', role: 'group' }, ...tabs), el('div', { className: 'scroll' }, body));
+  app.replaceChildren(subhead('#/settings', t('ადმინ პანელი')), el('div', { className: 'segments admintabs', role: 'group' }, ...tabs), el('div', { className: 'scroll' }, body));
   const paintTabs = () => tabs.forEach((tab, i) => { const on = TABS[i][0] === adminTab; tab.className = on ? 'on' : ''; tab.setAttribute('aria-pressed', String(on)); });
 
   const act = async (url, options) => { await api(url, { method: 'POST', body: options }); await show(); };

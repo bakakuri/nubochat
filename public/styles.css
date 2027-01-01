@@ -1161,3 +1161,5 @@ html.dark .userpage .me small.far{color:#C9C6FF}
 html.dark .anketa .field{background:#23233A;border-color:rgba(255,255,255,.1);color:#ECECF8}
 .anketa .field{margin:0}
 .anketa textarea.field{height:auto;border-radius:20px}
+.tool.gear{position:relative}
+.tool .dot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:#E5304C;border:2px solid #fff}

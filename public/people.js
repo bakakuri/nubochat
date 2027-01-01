@@ -144,10 +144,19 @@ async function userScreen(id, userId) {
   const status = data.status?.online ? t('ონლაინ') : data.status?.seen ? t('ბოლოს იყო {when}', { when: seenLabel(data.status.seen) }) : '';
   const goBack = el('button', { type: 'button', className: 'round', 'aria-label': t('უკან'), onclick: () => (history.length > 1 ? history.back() : (location.hash = '#/people')) }, icon('back'));
 
-  const head = el('div', { className: 'me' }, el('div', { className: 'ring' }, el('div', {}, avatar(u))),
+  const head = el('div', { className: 'me' },
+    el('div', { className: 'ring' }, el('div', {}, avatar(self ? me : u)),
+      self ? el('button', { type: 'button', className: 'camera', 'aria-label': me.avatar ? t('ფოტოს შეცვლა') : t('პროფილის ფოტოს დამატება'), onclick: changePhoto }, icon('camera')) : null),
     el('h2', {}, u.name), el('p', {}, `@${u.username}`),
+    self ? el('small', {}, t('მეგობარი ამ სახელით გიპოვის')) : null,
+    self && data.closed ? el('small', { className: 'far' }, t('დახურული პროფილი')) : null,
     status ? el('small', {}, status) : null,
     data.km === null ? null : el('small', { className: 'far' }, t('შენგან {d}', { d: distanceLabel(data.km) })));
+  const file = self ? avatarPicker() : null;
+  function changePhoto() {
+    if (!me.avatar) return file.click();
+    sheet([[t('ფოტოს შეცვლა'), () => file.click()], [t('ფოტოს წაშლა'), () => setAvatar({ url: '/api/avatar/remove' }), true]]);
+  }
 
   const actions = self ? el('a', { className: 'primary pill', href: '#/anketa' }, t('ანკეტის შევსება'))
     : el('div', { className: 'useracts' }, el('a', { className: 'primary pill', href: `#/chat/${u.id}` }, t('მიწერა')),
@@ -162,12 +171,34 @@ async function userScreen(id, userId) {
     body = [
       data.closed && !self ? el('p', { className: 'albumempty' }, t('ეს პროფილი დახურულია: შენ ადმინისტრატორი ხარ და ამიტომ ხედავ.')) : null,
       info || el('p', { className: 'albumempty' }, self ? t('ანკეტა ცარიელია.') : t('ინფორმაცია არ არის დამატებული.')),
-      self ? closedCard(!!data.closed) : null,
       albumSection(data, self, reload),
     ];
   }
-  app.replaceChildren(el('div', { className: 'subhead' }, goBack, el('h1', {}, self ? t('ჩემი გვერდი') : t('პროფილი'))),
-    el('div', { className: 'scroll' }, el('div', { className: 'profile userpage' }, head, actions, ...body.filter(Boolean))), nav(self ? 'profile' : 'chats'));
+  const page = el('div', { className: 'scroll' }, el('div', { className: 'profile userpage' }, head, actions, ...body.filter(Boolean), file));
+  // საკუთარი პროფილი: ზემოთ კბილანა (პარამეტრები); სხვისი: უკან დაბრუნება.
+  if (self) {
+    const gear = el('a', { href: '#/settings', className: 'tool gear', 'aria-label': t('პარამეტრები') }, icon('gear'),
+      needsSetup() || !me.hasCode ? el('b', { className: 'dot' }) : null);
+    app.replaceChildren(appbar(gear), page, nav('profile'));
+  } else app.replaceChildren(el('div', { className: 'subhead' }, goBack, el('h1', {}, t('პროფილი'))), page, nav('chats'));
+}
+
+// ---- პროფილის ფოტო ----
+async function setAvatar({ url, raw }) {
+  try {
+    me = { ...me, ...(await api(url, { method: 'POST', raw })).user };
+    render();
+  } catch (e) { toast(e.message); }
+}
+function avatarPicker() {
+  const file = el('input', { type: 'file', accept: 'image/*', hidden: true, className: 'avatarfile', onchange: async () => {
+    const f = file.files[0];
+    file.value = '';
+    if (!f) return;
+    try { await setAvatar({ url: '/api/avatar', raw: await shrink(f, 512) }); }
+    catch (e) { toast(e.message); }
+  } });
+  return file;
 }
 
 // „დახურული პროფილის“ გადამრთველი (საკუთარ გვერდზეც და პარამეტრებშიც).
@@ -177,15 +208,10 @@ function closedSwitch(on) {
     toast(closed ? t('პროფილი დაიხურა') : t('პროფილი გაიხსნა'));
   });
 }
-function closedCard(on) {
-  return el('div', { className: 'settings' }, el('div', { className: 'setting' }, tile('lock'),
-    el('span', { className: 'name' }, t('დახურული პროფილი'), el('small', {}, t('სიაში არ გამოჩნდები და ანკეტა-ალბომს ვერავინ ნახავს. ადმინისტრატორი ხედავს.'))), closedSwitch(on)));
-}
-
 async function anketaScreen(id) {
   const { profile } = await api(`/api/profile?id=${me.id}`);
   if (id !== renderId) return;
-  const back2 = `#/u/${me.id}`;
+  const back2 = '#/profile';
   const field = (label, input) => el('label', { className: 'anketafield' }, el('span', {}, t(label)), input);
   const phone = el('input', { className: 'field', type: 'tel', value: profile.phone, maxLength: 30, autocomplete: 'tel', placeholder: '+995 5XX XX XX XX' });
   const email = el('input', { className: 'field', type: 'email', value: profile.email, maxLength: 100, autocomplete: 'email', placeholder: 'name@example.com' });

@@ -55,6 +55,7 @@ const ICONS = {
   moon: 'M20 14A8 8 0 1110 4a7 7 0 0010 10z',
   crown: 'M4 18h16M4 18L3 8l5 4 4-7 4 7 5-4-1 10',
   spark: 'M12 3l2.2 6.3L20.5 12l-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.2z',
+  gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM10 3h4l.5 2.5 1.8 1 2.4-.9 2 3.5-1.9 1.7v2.4l1.9 1.7-2 3.5-2.4-.9-1.8 1L14 21h-4l-.5-2.5-1.8-1-2.4.9-2-3.5 1.9-1.7v-2.4L3.3 9.1l2-3.5 2.4.9 1.8-1z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
   bell: 'M6 16v-5a6 6 0 1112 0v5l2 2H4zM10 21a2 2 0 004 0',
   archive: 'M3 4h18v4H3zM5 8v11a1 1 0 001 1h12a1 1 0 001-1V8M10 12h4',
@@ -366,7 +367,7 @@ function codeScreen() {
     el('p', { className: 'sub' }, t('პაროლის დავიწყებისას მხოლოდ ამ კოდით აღადგენ. ჩაიწერე: მეორედ აღარ გამოჩნდება.')),
     el('div', { className: 'auth glass-light' }, code, copy),
     el('div', { className: 'grow' }),
-    el('button', { type: 'button', className: 'primary cta', onclick: () => { newCode = null; if (location.hash !== '#/profile') history.replaceState(null, '', '#/'); render(); } }, t('შევინახე, გაგრძელება')))));
+    el('button', { type: 'button', className: 'primary cta', onclick: () => { newCode = null; if (location.hash !== '#/settings') history.replaceState(null, '', '#/'); render(); } }, t('შევინახე, გაგრძელება')))));
 }
 // ახალი კოდი პროფილიდან (ჯერ პაროლს ვკითხულობთ).
 function askCode() {
@@ -394,7 +395,7 @@ function askCode() {
 // ---- კონფიდენციალურობა ----
 function privacyScreen() {
   app.replaceChildren(clouds(), el('div', { className: 'scroll public' }, el('div', { className: 'landing' },
-    el('div', { className: 'lhead' }, back(me ? '#/profile' : '#/'), me ? null : brand(), langSwitch(privacyScreen)),
+    el('div', { className: 'lhead' }, back(me ? '#/settings' : '#/'), me ? null : brand(), langSwitch(privacyScreen)),
     el('h1', {}, t('კონფიდენციალურობა')),
     el('div', { className: 'policy glass-light' }, ...PRIVACY[lang].flatMap(([title, text]) => [el('h2', {}, title), el('p', {}, text)])))));
 }
@@ -1298,24 +1299,10 @@ async function chatScreen(id, peerId, isGroup) {
 }
 
 // ---- პროფილი ----
-function profileScreen() {
-  const face = el('div', {}, avatar(me));
-  const setAvatar = async (options) => {
-    try {
-      me = { ...me, ...(await api(options.url, { method: 'POST', raw: options.raw })).user };
-      profileScreen();
-    } catch (e) { toast(e.message); }
-  };
-  const file = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
-    const f = file.files[0];
-    file.value = '';
-    if (!f) return;
-    try { await setAvatar({ url: '/api/avatar', raw: await shrink(f, 512) }); }
-    catch (e) { toast(e.message); }
-  } });
+// პროფილის კბილანას უკან: ყველაფერი, რაც თვითონ პროფილი არ არის.
+function settingsScreen() {
   const setting = (ic, label, props = {}, extra) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { ...(props.onclick ? { type: 'button' } : {}), ...props, className: `setting ${props.className || ''}` },
     tile(ic), el('span', { className: 'name' }, label), extra === undefined ? icon('next') : extra);
-  const changePhoto = () => (me.avatar ? sheet([[t('ფოტოს შეცვლა'), () => file.click()], [t('ფოტოს წაშლა'), () => setAvatar({ url: '/api/avatar/remove' }), true]]) : file.click());
   const logout = async () => { try { await api('/api/logout', { method: 'POST' }); signedOut(); } catch (e) { toast(e.message); } };
   const statusSwitch = toggleSwitch(me.showStatus !== false, t('ონლაინ სტატუსის ჩვენება'), async (show) => {
     await api('/api/status', { method: 'POST', body: { show } });
@@ -1328,19 +1315,13 @@ function profileScreen() {
     statusSwitch.setAttribute('aria-checked', String(data.showStatus));
     shutSwitch.setAttribute('aria-checked', String(!!data.closed));
     // ადმინად დანიშვნა ან მოხსნა აპის გადატვირთვის გარეშეც ჩანს.
-    if (screen === renderId && !!data.user.admin !== !!me.admin) { me.admin = data.user.admin; profileScreen(); }
+    if (screen === renderId && !!data.user.admin !== !!me.admin) { me.admin = data.user.admin; settingsScreen(); }
   }).catch(() => {});
-  app.replaceChildren(appbar(), el('div', { className: 'scroll' }, el('div', { className: 'profile' },
-    el('div', { className: 'me' },
-      el('div', { className: 'ring' }, face, el('button', { type: 'button', className: 'camera', 'aria-label': me.avatar ? t('ფოტოს შეცვლა') : t('პროფილის ფოტოს დამატება'), onclick: changePhoto }, icon('camera'))),
-      el('h2', {}, me.name), el('p', {}, `@${me.username}`), el('small', {}, t('მეგობარი ამ სახელით გიპოვის'))),
-    file,
+  app.replaceChildren(subhead('#/profile', t('პარამეტრები')), el('div', { className: 'scroll' }, el('div', { className: 'profile' },
     me.hasCode ? null : el('p', { className: 'warn' }, t('აღდგენის კოდი ჯერ არ გაქვს. აიღე, რომ პაროლი არ დაგეკარგოს.')),
     el('div', { className: 'settings' },
       me.admin ? setting('crown', t('ადმინ პანელი'), { href: '#/admin' }) : null,
-      setting('user', t('ჩემი გვერდი: ანკეტა და ალბომი'), { href: `#/u/${me.id}` }),
-      setting('users', t('მომხმარებლები'), { href: '#/people' }),
-      setting('globe', t('ენა'), {}, langSwitch(profileScreen)),
+      setting('globe', t('ენა'), {}, langSwitch(settingsScreen)),
       setting('bell', t('შეტყობინებები და ზარები'), { href: '#/notify' }, needsSetup() ? el('span', { className: 'badge' }, '!') : undefined),
       setting('lock', me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება'), { onclick: askCode }),
       inApp() ? null : setting('download', t('Android აპის ჩამოტვირთვა'), { href: APK }),
@@ -1349,7 +1330,7 @@ function profileScreen() {
       setting('moon', t('მუქი რეჟიმი'), {}, toggleSwitch(isDark(), t('მუქი რეჟიმი'), setTheme)),
       setting('spark', t('ანიმაციები'), {}, toggleSwitch(Motion.on, t('ანიმაციები'), Motion.set)),
       setting('eye', t('ონლაინ სტატუსის ჩვენება'), {}, statusSwitch),
-      setting('lock', t('დახურული პროფილი'), {}, shutSwitch)),
+      setting('lock', el('span', {}, t('დახურული პროფილი'), el('small', {}, t('სიაში არ გამოჩნდები და ანკეტა-ალბომს ვერავინ ნახავს. ადმინისტრატორი ხედავს.'))), {}, shutSwitch)),
     el('div', { className: 'settings' },
       setting('qr', t('ჩემი QR კოდი'), { href: '#/qr' }),
       setting('alert', t('SOS კონტაქტები'), { onclick: () => sosContacts() }),
@@ -1366,7 +1347,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin', '#/notify', '#/people', '#/anketa'].includes(location.hash) || /^#\/u\/\d+$/.test(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin', '#/notify', '#/people', '#/anketa', '#/settings'].includes(location.hash) || /^#\/u\/\d+$/.test(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
@@ -1402,7 +1383,8 @@ async function render() {
     else if (location.hash === '#/qr') qrScreen();
     else if (location.hash === '#/blocked') await blockedScreen(id);
     else if (location.hash === '#/admin' && me.admin) await adminScreen(id);
-    else if (location.hash === '#/profile') profileScreen();
+    else if (location.hash === '#/profile') await userScreen(id, me.id);
+    else if (location.hash === '#/settings') settingsScreen();
     else if (location.hash === '#/people') await peopleScreen(id);
     else if (location.hash === '#/anketa') await anketaScreen(id);
     else if (userPage) await userScreen(id, Number(userPage[1]));

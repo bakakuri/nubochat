@@ -35,7 +35,7 @@ function userMenu(user, blocked, done, extra = []) {
 
 async function blockedScreen(id) {
   const list = el('div', { className: 'people' });
-  app.replaceChildren(subhead('#/profile', t('დაბლოკილები')), el('div', { className: 'scroll' }, list));
+  app.replaceChildren(subhead('#/settings', t('დაბლოკილები')), el('div', { className: 'scroll' }, list));
   async function load() {
     const { users } = await api('/api/blocks');
     if (id !== renderId) return;

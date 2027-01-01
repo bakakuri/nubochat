@@ -127,7 +127,7 @@ function qrScreen() {
       toast(t('დაკოპირდა'));
     } catch (e) { if (e.name !== 'AbortError') toast(t('ვერ დაკოპირდა')); }
   };
-  app.replaceChildren(subhead('#/profile', t('ჩემი QR კოდი')), el('div', { className: 'scroll' }, el('div', { className: 'qrbox' },
+  app.replaceChildren(subhead('#/settings', t('ჩემი QR კოდი')), el('div', { className: 'scroll' }, el('div', { className: 'qrbox' },
     qrCanvas(link, t('ჩემი QR კოდი')), el('b', {}, me.name), el('span', {}, `@${me.username}`),
     el('p', {}, t('მეგობარმა ტელეფონის კამერით დაასკანეროს, ან ლინკი გაუგზავნე.')),
     el('p', { className: 'link' }, link),

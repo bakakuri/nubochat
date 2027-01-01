@@ -10,7 +10,7 @@ const DAILY_MAX = 200 * 1024 * 1024;
 const DISK_RESERVE = 1024 * 1024 * 1024; // ამდენი ყოველთვის თავისუფალი რჩება
 const PIN_MAX = 5;
 
-module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile }) => {
+module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile, photos }) => {
   const FILES = path.join(data, 'files');
   fs.mkdirSync(FILES, { recursive: true });
   for (const f of fs.readdirSync(FILES)) if (f.endsWith('.part')) fs.rmSync(path.join(FILES, f), { force: true });
@@ -33,6 +33,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
   // წაშლილი წერილების და ჩატების ნარჩენები.
   const prune = () => {
     q('DELETE FROM reactions WHERE message_id NOT IN (SELECT id FROM messages)').run();
+    q('DELETE FROM hidden_messages WHERE message_id NOT IN (SELECT id FROM messages)').run();
     q(`DELETE FROM chat_prefs WHERE chat LIKE 'g%' AND NOT EXISTS(SELECT 1 FROM members m WHERE m.user_id = chat_prefs.user_id AND 'g' || m.room_id = chat_prefs.chat)`).run();
   };
 
@@ -114,6 +115,34 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
       else q('DELETE FROM reactions WHERE message_id = ? AND user_id = ?').run(msg.id, me.id);
       broadcast('update', msg);
       return send(res, 200, { message: view(msg, me.id) });
+    }
+
+    if (route === 'POST /api/messages/forward') {
+      const b = await readJson(req);
+      const msg = Number.isSafeInteger(Number(b.id)) && getMessage(Number(b.id));
+      // გადაიგზავნება მხოლოდ ის, რასაც ახლა ვხედავ (გამოკითხვა არა).
+      const seen = msg && !view(msg, me.id).deleted && (msg.group_id ? room(msg.group_id, me.id).since_id < msg.id : [msg.sender, msg.recipient].includes(me.id));
+      if (!seen) throw new Fail(404, 'შეტყობინება ვერ მოიძებნა');
+      if (view(msg, me.id).poll) throw new Fail(400, 'არასწორი მოთხოვნა');
+      const to = target(me, b.to, b.group);
+      if (to.user) safety.allow(me.id, to.user.id);
+      limit(`msg:${me.id}`, 30, 10000);
+      if (msg.file) {
+        limit(`file:${me.id}`, 30, 600000);
+        const today = q('SELECT COALESCE(SUM(file_size), 0) AS n FROM messages WHERE sender = ? AND created > ?').get(me.id, Date.now() - 86400000).n;
+        if (today + msg.file_size > DAILY_MAX) throw new Fail(429, 'დღეში 200 MB-ზე მეტის გაგზავნა არ შეიძლება');
+        const disk = fs.statfsSync(FILES);
+        if (disk.bavail * disk.bsize < DISK_RESERVE + msg.file_size) throw new Fail(507, 'სერვერზე ადგილი აღარ არის');
+      }
+      // ფაილი კოპირდება: ორიგინალის წაშლა გადაგზავნილს არ უნდა აფუჭებდეს.
+      const copy = (dir, name) => {
+        if (!name) return null;
+        const next = `${crypto.randomBytes(16).toString('hex')}${path.extname(name)}`;
+        fs.copyFileSync(path.join(dir, name), path.join(dir, next));
+        return next;
+      };
+      return send(res, 200, { message: saveMessage(me, to, { body: msg.body, photo: copy(photos, msg.photo), voice: copy(photos, msg.voice), dur: msg.dur,
+        file: copy(FILES, msg.file), file_name: msg.file_name, file_size: msg.file_size, forwarded: 1 }) });
     }
 
     if (route === 'POST /api/typing') {

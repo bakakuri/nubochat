@@ -101,7 +101,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, d
       if (!r) throw new Fail(404, 'საჩივარი ვერ მოიძებნა');
       if (b.remove) {
         const msg = r.message_id && getMessage(r.message_id);
-        if (msg && !msg.deleted && msg.sender === r.target) wipeMessage(msg);
+        if (msg && !msg.deleted && msg.sender === r.target) wipeMessage(msg, me.id);
       }
       q('UPDATE reports SET done = ? WHERE id = ?').run(Date.now(), r.id);
       return send(res, 200, {});

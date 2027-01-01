@@ -459,6 +459,17 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
     return [...channels('c', me), ...channels('l', me)].reduce((sum, c) => sum + (muted(c.id) ? 0 : c.unread), 0);
   }
 
-  return { handle, forget, unread };
+  // გლობალური ძიება: Nubo-ს არხები და ფილმები (დამალული სივრცე არ ჩანს).
+  function search(me, term) {
+    const open = (key) => isAdmin(me.id) || setting(`hide:${key}`) !== '1';
+    const has = (text) => !term || String(text || '').toLowerCase().includes(term);
+    return {
+      channels: open('lounge') ? channels('c', me).filter((c) => has(c.name)).map((c) => ({ id: c.id, name: c.name, emoji: c.emoji })) : [],
+      films: open('cinema') ? q('SELECT id, title, year, genre, kind, source, ref, poster, wide FROM films ORDER BY id DESC').all()
+        .filter((f) => has(f.title) || (term && has(f.genre))).slice(0, 30) : [],
+    };
+  }
+
+  return { handle, forget, unread, search };
 };
 module.exports.parseFilm = parseFilm;

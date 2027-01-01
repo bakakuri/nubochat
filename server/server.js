@@ -17,6 +17,7 @@ const nearbyModule = require('./nearby');
 const nuboModule = require('./nubo');
 const extrasModule = require('./extras');
 const spacesModule = require('./spaces');
+const searchModule = require('./search');
 const panelModule = require('./panel');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -80,6 +81,11 @@ CREATE INDEX IF NOT EXISTS msg_voice ON messages(voice);
 // სივრცე ჩვეულებრივი ჯგუფია, რომელსაც space სვეტში თემა უწერია; გაგდებული ვეღარ შედის.
 if (!q('PRAGMA table_info(rooms)').all().some((c) => c.name === 'space')) db.exec('ALTER TABLE rooms ADD COLUMN space TEXT');
 db.exec('CREATE TABLE IF NOT EXISTS bans(room_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(room_id, user_id))');
+// „მხოლოდ ჩემთან“ წაშლილი წერილები; deleted_by — ვინ წაშალა ყველასთვის.
+db.exec('CREATE TABLE IF NOT EXISTS hidden_messages(user_id INTEGER NOT NULL, message_id INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(user_id, message_id))');
+for (const column of ['deleted_by', 'forwarded']) {
+  if (!q('PRAGMA table_info(messages)').all().some((c) => c.name === column)) db.exec(`ALTER TABLE messages ADD COLUMN ${column} INTEGER`);
+}
 // deleted: წაშლილი ანგარიში (ცარიელი რიგი); banned: ადმინისტრატორის დაბლოკილი.
 for (const column of ['deleted', 'banned', 'admin']) {
   if (!q('PRAGMA table_info(users)').all().some((c) => c.name === column)) db.exec(`ALTER TABLE users ADD COLUMN ${column} INTEGER`);
@@ -177,7 +183,7 @@ function room(id, meId) {
 const target = (me, to, group) => (Number(group) ? { room: room(Number(group), me.id) } : { user: peer(Number(to), me.id) });
 
 const MSG = `SELECT m.id, m.sender, m.recipient, m.group_id, m.body, m.photo, m.voice, m.dur, m.created, m.read_at,
-  m.edited, m.deleted, m.reply_to, m.file, m.file_name, m.file_size, u.name AS sender_name FROM messages m JOIN users u ON u.id = m.sender`;
+  m.edited, m.deleted, m.deleted_by, m.forwarded, (SELECT name FROM users WHERE id = m.deleted_by) AS deleted_name, m.reply_to, m.file, m.file_name, m.file_size, u.name AS sender_name FROM messages m JOIN users u ON u.id = m.sender`;
 const getMessage = (id) => q(`${MSG} WHERE m.id = ?`).get(id);
 const memberIds = (roomId) => q('SELECT user_id FROM members WHERE room_id = ?').all(roomId).map((r) => r.user_id);
 function audience(msg) {
@@ -187,15 +193,20 @@ function audience(msg) {
     AND user_id NOT IN (SELECT user_id FROM blocks WHERE blocked_id = ?3)`).all(msg.group_id, msg.id, msg.sender).map((r) => r.user_id);
 }
 // რას ხედავს კონკრეტული ადამიანი: ციტატა და რეაქციები დამბლოკავის და ახალი წევრის გათვალისწინებით.
+const hiddenAt = (id, viewer) => q('SELECT created FROM hidden_messages WHERE user_id = ? AND message_id = ?').get(viewer, id)?.created;
+const BLANK = { body: '', photo: null, voice: null, dur: null, file: null, file_name: null, file_size: null, edited: null, forwarded: null };
 function view(msg, viewer) {
-  const { reply_to, ...out } = msg;
+  const { reply_to, deleted_by, deleted_name, ...out } = msg;
   out.reply = null;
   out.reactions = [];
-  if (msg.deleted) return out;
+  if (msg.deleted) { out.by = deleted_by ? { id: deleted_by, name: deleted_name || '' } : null; return out; }
+  // მნახველმა თავისთან წაშალა: მას ცარიელი ადგილი რჩება, სხვებს წერილი არ ეცვლებათ.
+  const hidden = hiddenAt(msg.id, viewer);
+  if (hidden) return Object.assign(out, BLANK, { deleted: hidden, local: true, by: { id: viewer, name: q('SELECT name FROM users WHERE id = ?').get(viewer).name } });
   if (msg.group_id) { const poll = spaces.poll(msg.id, viewer); if (poll) out.poll = poll; }
   if (reply_to) {
     const r = getMessage(reply_to);
-    if (!r || r.deleted) out.reply = { id: reply_to, kind: 'deleted' };
+    if (!r || r.deleted || hiddenAt(r.id, viewer)) out.reply = { id: reply_to, kind: 'deleted' };
     else {
       const hidden = msg.group_id && (safety.hasBlocked(viewer, r.sender)
         || q('SELECT 1 FROM members WHERE room_id = ? AND user_id = ? AND since_id >= ?').get(msg.group_id, viewer, r.id));
@@ -221,9 +232,9 @@ function quoted(me, to, id) {
   return same ? m.id : null;
 }
 
-function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null, file = null, file_name = null, file_size = null, reply = null, attach = null }) {
-  const r = q('INSERT INTO messages(sender, recipient, group_id, body, photo, voice, dur, file, file_name, file_size, reply_to, created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(me.id, to.user ? to.user.id : 0, to.room ? to.room.id : null, body, photo, voice, dur, file, file_name, file_size, quoted(me, to, reply), Date.now());
+function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null, file = null, file_name = null, file_size = null, reply = null, forwarded = null, attach = null }) {
+  const r = q('INSERT INTO messages(sender, recipient, group_id, body, photo, voice, dur, file, file_name, file_size, reply_to, forwarded, created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(me.id, to.user ? to.user.id : 0, to.room ? to.room.id : null, body, photo, voice, dur, file, file_name, file_size, quoted(me, to, reply), forwarded, Date.now());
   const msg = getMessage(r.lastInsertRowid);
   attach?.(msg.id); // დამატებითი მონაცემი (გამოკითხვა) გაგზავნამდე
   broadcast('message', msg);
@@ -300,9 +311,9 @@ function sendFile(req, res, file, extra = {}) {
 }
 
 // წერილის წაშლა ყველასთვის (ავტორი, სივრცის მოდერატორი ან ადმინი).
-function wipeMessage(msg) {
+function wipeMessage(msg, by = msg.sender) {
   // file_size რჩება: დღიური ლიმიტი წაშლით არ უნდა განულდეს.
-  q("UPDATE messages SET body = '', photo = NULL, voice = NULL, dur = NULL, file = NULL, file_name = NULL, reply_to = NULL, deleted = ? WHERE id = ?").run(Date.now(), msg.id);
+  q("UPDATE messages SET body = '', photo = NULL, voice = NULL, dur = NULL, file = NULL, file_name = NULL, reply_to = NULL, forwarded = NULL, deleted = ?, deleted_by = ? WHERE id = ?").run(Date.now(), by, msg.id);
   q('DELETE FROM reactions WHERE message_id = ?').run(msg.id);
   spaces.wiped(msg);
   removeFile(msg.photo);
@@ -365,6 +376,9 @@ function chatList(me) {
   const faces = q(`SELECT u.id, u.name, u.avatar FROM members x JOIN users u ON u.id = x.user_id
     WHERE x.room_id = ? AND x.user_id != ? ORDER BY x.added, x.rowid LIMIT 2`);
   for (const g of groups) g.faces = faces.all(g.id, me.id);
+  for (const c of [...direct, ...groups]) {
+    if (c.last && !c.deleted && hiddenAt(c.last, me.id)) Object.assign(c, { deleted: 1, body: '', photo: null, voice: null, file: null, file_name: null });
+  }
   const mine = extras.prefs(me.id);
   // ბოლო ზარიც „საუბარია“: ჩატს სიის თავში სწევს.
   const lastCall = q('SELECT video, created, callee, answered FROM calls WHERE (caller = ?1 AND callee = ?2) OR (caller = ?2 AND callee = ?1) ORDER BY id DESC LIMIT 1');
@@ -544,6 +558,15 @@ async function api(req, res, url) {
     const msg = Number.isSafeInteger(Number(b.id)) && getMessage(Number(b.id));
     if (!msg || msg.deleted) throw new Fail(404, 'შეტყობინება ვერ მოიძებნა');
     const r = msg.group_id ? room(msg.group_id, me.id) : null;
+    // „მხოლოდ ჩემთან“: ნებისმიერი წერილი, რომელსაც ვხედავ.
+    if (route.endsWith('/delete') && b.scope === 'me') {
+      if (r ? msg.id <= r.since_id : ![msg.sender, msg.recipient].includes(me.id)) throw new Fail(404, 'შეტყობინება ვერ მოიძებნა');
+      limit(`change:${me.id}`, 30, 10000);
+      q('INSERT OR IGNORE INTO hidden_messages(user_id, message_id, created) VALUES(?,?,?)').run(me.id, msg.id, Date.now());
+      const mine = view(msg, me.id);
+      push(me.id, 'update', mine); // ჩემი სხვა მოწყობილობები
+      return send(res, 200, { message: mine });
+    }
     // მოდერატორი, შემქმნელი და ადმინი შლიან მხოლოდ მათზე დაბალი დონის ადამიანის წერილს.
     const level = r?.space ? spaces.rank(r, me.id) : 0;
     const moderator = route.endsWith('/delete') && level >= spaces.MOD && level > spaces.rank(r, msg.sender) && msg.id > r.since_id;
@@ -556,7 +579,7 @@ async function api(req, res, url) {
       if (!body || body.length > 4000) throw new Fail(400, 'შეტყობინება ცარიელია ან ძალიან გრძელია');
       if (body !== msg.body) q('UPDATE messages SET body = ?, edited = ? WHERE id = ?').run(body, Date.now(), msg.id);
     } else {
-      wipeMessage(msg);
+      wipeMessage(msg, me.id);
       return send(res, 200, { message: view(getMessage(msg.id), me.id) });
     }
     const changed = getMessage(msg.id);
@@ -701,6 +724,7 @@ async function api(req, res, url) {
   if (await spaces.handle(route, req, res, url, me) !== false) return;
   if (await nubo.handle(route, req, res, url, me) !== false) return;
   if (await extras.handle(route, req, res, url, me) !== false) return;
+  if (await search.handle(route, req, res, url, me) !== false) return;
   if (await panel.handle(route, req, res, url, me) !== false) return;
   throw new Fail(404, 'ვერ მოიძებნა');
 }
@@ -717,7 +741,7 @@ const calls = callsModule({ db, q, Fail, limit, push, streams, send, readJson, p
 
 const places = locationModule({ db, q, Fail, limit, push, send, readJson, peer, safety });
 
-const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson, data: DATA, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile });
+const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson, data: DATA, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile, photos: PHOTOS });
 
 const spaces = spacesModule({ db, q, Fail, limit, push, send, readJson, readBody, safety, memberIds, addMember, removeMember, destroyRoom, groupChanged, getMessage, broadcast, saveMessage, saveFile, removeFile, imageType, sendFile, photos: PHOTOS });
 
@@ -727,6 +751,7 @@ const nubo = nuboModule({ db, q, Fail, limit, push, send, readJson, data: DATA, 
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
   onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); } });
 
+const search = searchModule({ q, Fail, limit, send, chatList, spaces, nubo });
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
   erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });
 

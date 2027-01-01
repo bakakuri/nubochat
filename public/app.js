@@ -5,6 +5,7 @@ let me = null;
 let events = null;
 let view = {};      // მიმდინარე ეკრანი: { onMessage, onUpdate, onRead, onGroup, refresh, leave }
 let renderId = 0;
+let jumpTo = null;  // ძიებაში არჩეული შეტყობინება: ჩატის გახსნისას მასთან მივდივართ
 let newCode = null; // აღდგენის კოდი, რომელიც ერთხელ უნდა ვაჩვენოთ
 let streamId = null; // ეს კავშირი სერვერზე (ონლაინ სტატუსისთვის)
 
@@ -172,6 +173,48 @@ function hold(node, fn) {
   node.addEventListener('contextmenu', (e) => { e.preventDefault(); stop(); if (!fired) { fired = true; fn(); } });
   // მენიუს გახსნის შემდეგ თითის აღება ფოტოს ან ხმოვანს აღარ რთავს.
   node.addEventListener('click', (e) => { if (fired && e.detail) { e.preventDefault(); e.stopPropagation(); } fired = false; }, true); // detail 0 = კლავიატურა
+}
+// შეტყობინების ჟესტები: გაწევა მარჯვნივ — პასუხი, მარცხნივ — წაშლა; ორმაგი შეხება — გული.
+function gestures(node, { reply, remove, heart }) {
+  let x, y, dx = 0, state = 0, swiped = false, last = 0, opening = 0;
+  const reset = () => { state = 0; node.classList.remove('swiping', 'goright', 'goleft', 'armed'); node.style.transform = ''; };
+  node.addEventListener('pointerdown', (e) => {
+    swiped = false; dx = 0;
+    // მაუსით გაწევა არ მუშაობს: იქ მენიუ მარჯვენა ღილაკზეა.
+    state = e.pointerType !== 'mouse' && !e.target.closest('video, input') ? 1 : 0;
+    x = e.clientX; y = e.clientY;
+  });
+  node.addEventListener('pointermove', (e) => {
+    if (!state) return;
+    const mx = e.clientX - x, my = e.clientY - y;
+    if (state === 1) {
+      if (Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) { state = 0; return; } // სიის გადახვევაა
+      if (Math.abs(mx) < 14 || Math.abs(mx) < Math.abs(my) * 1.5) return;
+      if (mx > 0 && !reply) { state = 0; return; }
+      state = 2; swiped = true; node.classList.add('swiping');
+    }
+    dx = Math.max(-96, Math.min(reply ? 96 : 0, mx));
+    node.style.transform = `translateX(${dx}px)`;
+    node.classList.toggle('goright', dx > 0);
+    node.classList.toggle('goleft', dx < 0);
+    node.classList.toggle('armed', Math.abs(dx) > 60);
+  });
+  node.addEventListener('pointerup', () => {
+    const end = state === 2 ? dx : 0;
+    reset();
+    if (end > 60) reply(); else if (end < -60) remove();
+  });
+  node.addEventListener('pointercancel', reset);
+  node.addEventListener('click', (e) => {
+    if (swiped) { swiped = false; e.preventDefault(); e.stopPropagation(); return; }
+    // detail 0: კლავიატურა ან ჩვენივე გამეორებული დაჭერა.
+    if (!heart || e.defaultPrevented || !e.detail || e.target.closest('button, video, input')) return;
+    if (e.timeStamp - last < 350) { clearTimeout(opening); last = 0; e.preventDefault(); heart(); return; }
+    last = e.timeStamp;
+    // ფოტო ცოტა დაგვიანებით იხსნება, რომ მეორე შეხება მოასწრო.
+    const link = e.target.closest('a');
+    if (link) { e.preventDefault(); opening = setTimeout(() => link.click(), 360); }
+  }, true);
 }
 function voiceNode(m) {
   const button = el('button', { type: 'button', className: 'play', 'aria-label': t('ხმოვანის მოსმენა') }, icon('play'));
@@ -388,33 +431,30 @@ function chatRow(c) {
 }
 async function chatsScreen(id) {
   let chats = [];
-  let term = '';
   const friends = el('div', { className: 'friends' });
   const list = el('div', { className: 'chatlist' });
-  const find = el('input', { className: 'find', type: 'search', hidden: true, placeholder: t('მოძებნე ჩატი'), 'aria-label': t('მოძებნე ჩატი'), oninput: () => { term = find.value.trim().toLowerCase(); paint(); } });
-  const toggle = el('button', { type: 'button', className: 'tool', 'aria-label': t('ძებნა'), 'aria-expanded': 'false', onclick: () => {
-    find.hidden = !find.hidden;
-    toggle.setAttribute('aria-expanded', String(!find.hidden));
-    if (find.hidden) { find.value = term = ''; paint(); } else find.focus();
-  } }, icon('search'));
+  const row = (c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return node; };
+  const search = globalSearch(id, { chats: () => chats, chatRow: row, changed: (open) => {
+    toggle.setAttribute('aria-expanded', String(open));
+    friends.classList.toggle('away', open);
+    list.hidden = open;
+  } });
+  const toggle = el('button', { type: 'button', className: 'tool', 'aria-label': t('ძებნა'), 'aria-expanded': 'false', onclick: () => search.toggle() }, icon('search'));
   const empty = el('div', { className: 'empty' }, el('img', { src: '/plane.webp', alt: '' }),
     el('p', {}, t('ჯერ ჩატი არ გაქვს. დააჭირე +-ს და მოძებნე მეგობარი მომხმარებლის სახელით.')), el('a', { className: 'primary pill', href: '#/new' }, t('ახალი ჩატი')));
   app.replaceChildren(
     appbar(toggle, el('a', { href: '#/new', className: 'tool accent', 'aria-label': t('ახალი ჩატი') }, icon('plus'))),
-    find, el('div', { className: 'scroll withfab' }, friends, list), aiButton(), nav('chats'));
+    search.input, search.strip, el('div', { className: 'scroll withfab' }, friends, list, search.results), aiButton(), nav('chats'));
 
   function paint() {
-    toggle.hidden = !chats.length;
     // მეგობრების რიგი: ბოლო პირადი ჩატები, ფერადი რგოლი = წაუკითხავი.
-    const people = term ? [] : chats.filter((c) => !c.grp).slice(0, 12);
+    const people = chats.filter((c) => !c.grp).slice(0, 12);
     friends.hidden = !people.length;
     friends.replaceChildren(...people.map((c) => el('a', { className: c.unread ? 'friend unread' : 'friend', href: `#/chat/${c.id}` },
       el('span', { className: 'facewrap' }, el('span', { className: 'ring' }, avatar(c)), c.online ? el('i', { className: 'dot' }) : null), el('small', {}, c.name.split(' ')[0]))));
-    if (!chats.length) return list.replaceChildren(empty);
     // სერვერი უკვე ბოლო წერილის ან ზარის მიხედვით ალაგებს (დაპინული თავშია).
-    const shown = chats.filter((c) => !term || c.name.toLowerCase().includes(term));
-    const row = (c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return node; };
-    list.replaceChildren(...(shown.length ? shown.map(row) : [el('div', { className: 'empty' }, illo('search'), el('p', {}, t('ვერაფერი მოიძებნა')))]));
+    list.replaceChildren(...(chats.length ? chats.map(row) : [empty]));
+    search.paint();
   }
   async function load() {
     const data = await api('/api/chats');
@@ -425,6 +465,7 @@ async function chatsScreen(id) {
   let pending = 0;
   const soon = () => { clearTimeout(pending); pending = setTimeout(() => load().catch(() => {}), 300); };
   view = { onMessage: load, onUpdate: load, onRead: load, onGroup: load, onPresence: soon, onCallEnd: soon, refresh: load };
+  search.restore();
   await load();
 }
 
@@ -607,7 +648,7 @@ async function chatScreen(id, peerId, isGroup) {
 
   function meta(m) {
     const mine = m.sender === me.id;
-    const text = (m.edited && !m.deleted ? `${t('რედაქტირებული')} · ` : '') + time(m.created);
+    const text = (m.forwarded && !m.deleted ? `${t('გადაგზავნილი')} · ` : '') + (m.edited && !m.deleted ? `${t('რედაქტირებული')} · ` : '') + time(m.created);
     const read = mine && !isGroup && m.read_at && !m.deleted;
     return el('div', { className: 'time' }, text,
       read ? el('span', { className: 'read', role: 'img', 'aria-label': t('წაკითხულია'), title: t('წაკითხულია') }, icon('ticks')) : null,
@@ -615,7 +656,8 @@ async function chatScreen(id, peerId, isGroup) {
   }
   function bubble(m) {
     const mine = m.sender === me.id;
-    const content = m.deleted ? el('i', { className: 'gone' }, t('შეტყობინება წაიშალა'))
+    const content = m.deleted ? el('i', { className: 'gone' }, icon('trash'), el('span', {},
+      t('შეტყობინება წაიშალა') + (m.by ? ` · ${t('წაშალა: {name}', { name: m.by.name })}` : '') + (m.local ? ` (${t('მხოლოდ შენთან')})` : '')))
       : m.photo ? el('a', { href: `/api/photos/${m.photo}`, target: '_blank' }, el('img', { src: `/api/photos/${m.photo}`, alt: t('ფოტო'), onload: () => { if (stick) toBottom(); } }))
       : m.voice ? voiceNode(m)
       : m.file ? fileNode(m, () => { if (stick) toBottom(); })
@@ -625,7 +667,11 @@ async function chatScreen(id, peerId, isGroup) {
     const card = el('div', { className: `bubble${mine ? ' me' : ''}${media ? ' media' : ''}` },
       isGroup && !mine ? el('div', { className: `who t${m.sender % 5}` }, m.sender_name) : null,
       quoteNode(m, jump), content, reactionsNode(m, react), meta(m));
-    if (mine || !m.deleted) hold(card, () => actions(m.id));
+    if (!m.deleted || (m.local && mine)) hold(card, () => actions(m.id));
+    if (!m.deleted) {
+      gestures(card, { reply: info.blocked ? null : () => startReply(seen.get(m.id).msg), remove: () => removeSheet(m.id),
+        heart: info.blocked ? null : () => heart(m.id, card) });
+    }
     if (!isGroup || mine) return card;
     return el('div', { className: 'from' }, avatar(people.get(m.sender) || { id: m.sender, name: m.sender_name }, true), card);
   }
@@ -695,6 +741,7 @@ async function chatScreen(id, peerId, isGroup) {
   function jump(messageId) {
     const found = seen.get(messageId);
     if (!found) return toast(t('ეს ძველი წერილია, ჯერ ჩატვირთე'));
+    stick = false;
     found.node.scrollIntoView({ block: 'center' });
     found.node.classList.add('flash');
     setTimeout(() => found.node.classList.remove('flash'), 1400);
@@ -702,6 +749,14 @@ async function chatScreen(id, peerId, isGroup) {
   async function react(messageId, emoji) {
     try { put((await api('/api/react', { method: 'POST', body: { id: messageId, emoji } })).message); }
     catch (e) { toast(e.message); }
+  }
+  // ორმაგი შეხება: გული (მოხსნა ნიშნაკზე დაჭერით ხდება).
+  function heart(messageId, card) {
+    const big = el('span', { className: 'bigheart', 'aria-hidden': 'true' }, '❤️');
+    card.append(big);
+    setTimeout(() => big.remove(), 800);
+    const m = seen.get(messageId)?.msg;
+    if (m && !m.reactions?.some((r) => r.e === '❤️' && r.users.includes(me.id))) react(messageId, '❤️');
   }
   // ცარიელ საუბარს მისალმების სურათი ხვდება.
   function greet() {
@@ -758,9 +813,9 @@ async function chatScreen(id, peerId, isGroup) {
     input.value = '';
     toggle();
   }
-  async function remove(messageId) {
+  async function remove(messageId, scope = 'all') {
     try {
-      const { message } = await api('/api/messages/delete', { method: 'POST', body: { id: messageId } });
+      const { message } = await api('/api/messages/delete', { method: 'POST', body: { id: messageId, scope } });
       if (editing === messageId) stopEdit();
       put(message);
     } catch (e) { toast(e.message); }
@@ -769,12 +824,35 @@ async function chatScreen(id, peerId, isGroup) {
     try { await navigator.clipboard.writeText(text); toast(t('დაკოპირდა')); }
     catch { toast(t('ვერ დაკოპირდა')); }
   }
-  function actions(messageId) {
+  const hideItem = (messageId) => [t('წაშლა მხოლოდ ჩემთან'), () => remove(messageId, 'me'), true];
+  // მარცხნივ გაწევა: სად წაიშალოს. ყველასთან — მხოლოდ საკუთარი (ან მოდერატორის უფლებით).
+  function removeSheet(messageId) {
     const m = seen.get(messageId)?.msg;
     if (!m || m.deleted) return;
+    sheet([...(m.sender === me.id || moderates(m) ? [[t('წაშლა ყველასთვის'), () => remove(messageId), true]] : []), hideItem(messageId)], t('შეტყობინების წაშლა'));
+  }
+  async function forwardSheet(messageId) {
+    let chats;
+    try { ({ chats } = await api('/api/chats')); } catch (e) { return toast(e.message); }
+    sheet(chats.slice(0, 50).map((c) => [el('span', { className: 'fwd' }, face(c), el('b', {}, c.name)), async () => {
+      try {
+        await api('/api/messages/forward', { method: 'POST', body: { id: messageId, ...(c.grp ? { group: c.id } : { to: c.id }) } });
+        toast(t('გადაიგზავნა'));
+      } catch (e) { toast(e.message); }
+    }]), t('ვის გადავუგზავნო?'));
+  }
+  function actions(messageId) {
+    const m = seen.get(messageId)?.msg;
+    if (!m) return;
+    // მხოლოდ ჩემთან წაშლილი საკუთარი წერილი ჯერ კიდევ შეიძლება ყველასთან წაიშალოს.
+    if (m.deleted) {
+      if (m.local && m.sender === me.id) sheet([[t('წაშლა ყველასთვის'), () => remove(messageId), true]]);
+      return;
+    }
     const open = !info.blocked; // დაბლოკილთან პასუხი და რეაქცია არ იგზავნება
     const answer = open ? [[t('პასუხი'), () => startReply(m)]] : [];
     const save = m.file ? [[t('ჩამოტვირთვა'), () => download(m)]] : [];
+    if (!m.poll) save.push([t('გადაგზავნა'), () => forwardSheet(messageId)]);
     const top = open ? reactionRow(m, react) : null;
     const manage = [
       ...(space && myRole >= 2 ? [pinned?.id === m.id ? [t('დაპინვის მოხსნა'), () => pin(0)] : [t('დაპინვა'), () => pin(m.id)]] : []),
@@ -788,6 +866,7 @@ async function chatScreen(id, peerId, isGroup) {
         ...answer, ...save, ...manage,
         ...(m.body ? [[t('კოპირება'), () => copy(m.body)]] : []),
         ...(moderates(m) ? [[t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true]] : []),
+        hideItem(messageId),
         [t('საჩივარი'), () => reportSheet(author, m.id, after), true],
         [t('დაბლოკვა'), () => confirmBlock(author, after), true],
       ], null, top);
@@ -795,6 +874,7 @@ async function chatScreen(id, peerId, isGroup) {
     sheet([
       ...answer, ...save, ...manage,
       ...(m.body ? [...(m.poll ? [] : [[t('რედაქტირება'), () => startEdit(m)]]), [t('კოპირება'), () => copy(m.body)]] : []),
+      hideItem(messageId),
       [t('წაშლა ყველასთვის'), () => sheet([[t('ნამდვილად წაშალო?'), () => remove(messageId), true]]), true],
     ], null, top);
   }
@@ -1060,6 +1140,13 @@ async function chatScreen(id, peerId, isGroup) {
   };
   await load();
   live = true;
+  // ძიებიდან მოსული: ძველი წერილი ჯერ უნდა ჩაიტვირთოს.
+  if (jumpTo && jumpTo.chat === peerId && jumpTo.grp === !!isGroup) {
+    const wanted = jumpTo.id;
+    jumpTo = null;
+    for (let page = 0; page < 80 && id === renderId && !seen.has(wanted) && !older.hidden; page++) await load(Math.min(...seen.keys()));
+    if (id === renderId && seen.has(wanted)) setTimeout(() => jump(wanted), 60);
+  }
 }
 
 // ---- პროფილი ----

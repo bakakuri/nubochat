@@ -133,14 +133,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, readBody, safety, 
 
     if (route === 'GET /api/spaces') {
       const term = String(url.searchParams.get('q') || '').trim().slice(0, 40).toLowerCase();
-      const kind = url.searchParams.get('kind');
-      // SQLite-ის lower() მხოლოდ ლათინურს ცვლის, ამიტომ ფილტრი JS-შია.
-      const spaces = q(`SELECT r.id, r.name, r.space AS kind, r.cover, COUNT(m.user_id) AS members, MAX(m.user_id = ?1) AS joined
-        FROM rooms r JOIN members m ON m.room_id = r.id
-        WHERE r.space IS NOT NULL AND r.official IS NULL AND r.id NOT IN (SELECT room_id FROM bans WHERE user_id = ?1)
-        GROUP BY r.id ORDER BY members DESC, r.id DESC`).all(me.id)
-        .filter((s) => (!KINDS.includes(kind) || s.kind === kind) && (!term || s.name.toLowerCase().includes(term))).slice(0, 100);
-      return send(res, 200, { spaces });
+      return send(res, 200, { spaces: list(me, term, url.searchParams.get('kind')).slice(0, 100) });
     }
 
     if (route === 'GET /api/spaces/view') {
@@ -319,5 +312,15 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, readBody, safety, 
     return false;
   }
 
-  return { handle, info, poll, isPoll, wiped, destroyed, forget, kick, rank, isMod, MOD };
+  // ღია სივრცეები სიისა და გლობალური ძიებისთვის.
+  function list(me, term, kind) {
+    // SQLite-ის lower() მხოლოდ ლათინურს ცვლის, ამიტომ ფილტრი JS-შია.
+    return q(`SELECT r.id, r.name, r.space AS kind, r.cover, COUNT(m.user_id) AS members, MAX(m.user_id = ?1) AS joined
+      FROM rooms r JOIN members m ON m.room_id = r.id
+      WHERE r.space IS NOT NULL AND r.official IS NULL AND r.id NOT IN (SELECT room_id FROM bans WHERE user_id = ?1)
+      GROUP BY r.id ORDER BY members DESC, r.id DESC`).all(me.id)
+      .filter((s) => (!KINDS.includes(kind) || s.kind === kind) && (!term || s.name.toLowerCase().includes(term)));
+  }
+
+  return { handle, info, poll, isPoll, wiped, destroyed, forget, kick, rank, isMod, MOD, list };
 };

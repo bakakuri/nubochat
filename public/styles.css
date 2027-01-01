@@ -458,6 +458,55 @@ html.dark .coverpick{background:#2A2A46;color:#CFC6FF}
 .settings .switch{flex:none}
 @media (max-width:359px){.composer{gap:5px;margin-left:8px;margin-right:8px}.composer .round{width:42px;height:42px}}
 /* მუქი რეჟიმი */
+/* ---- გლობალური ძიება ---- */
+.friends.away{display:none}
+.cats{display:flex;gap:8px;flex:none;overflow-x:auto;padding:10px 18px 6px;scrollbar-width:none}
+.cats button{flex:none;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 15px;border-radius:20px;background:rgba(255,255,255,.88);border:1px solid #fff;box-shadow:0 6px 16px rgba(80,70,180,.12);color:#45436A;font-size:14px;font-weight:600;white-space:nowrap;animation:catin .42s cubic-bezier(.2,.9,.3,1.25) both}
+.cats button:nth-child(2){animation-delay:.05s}.cats button:nth-child(3){animation-delay:.1s}.cats button:nth-child(4){animation-delay:.15s}.cats button:nth-child(5){animation-delay:.2s}.cats button:nth-child(6){animation-delay:.25s}
+.cats button[aria-pressed=true]{background:#6D4AFF;border-color:#6D4AFF;color:#fff}
+.cats svg{width:17px;height:17px}
+@keyframes catin{from{opacity:0;transform:translateX(46px) scale(.9)}}
+.results{display:flex;flex-direction:column;gap:8px;padding:6px 14px}
+.results>*{flex:none}
+.results .label{margin:0;padding:6px 12px 0;font-size:13px;font-weight:700;color:#45436A}
+.results mark{background:rgba(109,74,255,.18);color:inherit;border-radius:4px}
+.results .seeall{align-self:center;min-height:36px;padding:0 16px;border-radius:18px;background:#EDE9FF;color:#5443D6;font-size:13px;font-weight:700}
+.results .hit{display:flex;align-items:flex-start;gap:10px;padding:11px 16px;border-radius:20px;background:rgba(255,255,255,.86);border:1px solid #fff;box-shadow:0 8px 22px rgba(80,70,180,.10);color:#15142B}
+.hit .mid{flex:1;min-width:0}
+.hit b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hit span{display:block;font-size:14px;overflow-wrap:anywhere;opacity:.8}
+.hit small{flex:none;font-size:12px;opacity:.7}
+.person .chanpic{width:52px;height:52px}
+.person>.tile{flex:none;width:52px;height:52px;border-radius:18px;overflow:hidden}
+.person>.tile img{width:100%;height:100%;object-fit:cover}
+.person>.tile.cloudy img{object-fit:contain}
+.filmpic{display:flex;flex:none;position:relative;width:52px;height:68px;align-items:center;justify-content:center;border-radius:12px;overflow:hidden;background:#E3DEFF}
+.filmpic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.filmpic i{font-style:normal;font-size:22px}
+/* ---- შეტყობინების ჟესტები ---- */
+.msgs{overflow-x:clip}
+.msgs .bubble{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .2s}
+.msgs .bubble.swiping{transition:none}
+.bubble.goright::before,.bubble.goleft::after{position:absolute;top:50%;display:flex;align-items:center;justify-content:center;width:36px;height:36px;margin-top:-18px;border-radius:50%;background:#EDE9FF;color:#5443D6;font-size:18px;opacity:.55}
+.bubble.goright::before{content:'↩';right:calc(100% + 10px)}
+.bubble.goleft::after{content:'🗑';left:calc(100% + 10px)}
+.bubble.armed::before,.bubble.armed::after{opacity:1;transform:scale(1.15)}
+.bubble.armed.goright::before{background:#6D4AFF;color:#fff}
+.bubble.armed.goleft::after{background:#FFE1E6}
+.bigheart{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;pointer-events:none;animation:bigheart .8s ease-out both}
+@keyframes bigheart{0%{opacity:0;transform:scale(.3)}30%{opacity:1;transform:scale(1.25)}60%{transform:scale(1)}100%{opacity:0;transform:translateY(-22px)}}
+.gone{display:flex;align-items:center;gap:6px;font-style:italic}
+.gone svg{width:15px;height:15px;flex:none}
+.sheet{max-height:80vh;overflow-y:auto}
+.sheet .fwd{display:flex;align-items:center;gap:12px;padding:4px 8px;text-align:left}
+.sheet .fwd .av,.sheet .fwd .tile{flex:none;width:40px;height:40px;border-radius:14px}
+.sheet .fwd .tile img{width:100%;height:100%;object-fit:cover}
+.sheet .fwd .pair{flex:none;transform:scale(.8)}
+@media (prefers-reduced-motion:reduce){.cats button,.bigheart{animation:none}.bigheart{display:none}.msgs .bubble{transition:none}}
+html.dark .results .label{color:#A9ABC8}
+html.dark .cats button:not([aria-pressed=true]),html.dark .results .hit{background:rgba(32,32,52,.95);border-color:rgba(255,255,255,.08);color:#ECECF8}
+html.dark .results .seeall{background:#2E2C55;color:#C5BBFF}
+
 html.dark{color-scheme:dark}
 html.dark body{background:#0C0C16;color:#ECECF8}
 html.dark #app{background:#12121F}

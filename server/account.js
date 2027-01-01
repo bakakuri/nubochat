@@ -15,7 +15,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, r
       // საუბარი ორივე მხარეს ქრება; ჯგუფებში მხოლოდ ამ ადამიანის წერილები.
       q('DELETE FROM messages WHERE sender = ?1 OR (group_id IS NULL AND recipient = ?1)').run(userId);
       for (const r of rooms) removeMember(r, userId);
-      for (const sql of ['DELETE FROM sessions WHERE user_id = ?1', 'DELETE FROM push_tokens WHERE user_id = ?1',
+      for (const sql of ['DELETE FROM sessions WHERE user_id = ?1', 'DELETE FROM push_tokens WHERE user_id = ?1', 'DELETE FROM push_reports WHERE user_id = ?1',
         'DELETE FROM bans WHERE user_id = ?1', 'DELETE FROM blocks WHERE user_id = ?1 OR blocked_id = ?1',
         'DELETE FROM reports WHERE reporter = ?1 OR target = ?1', 'DELETE FROM sos WHERE user_id = ?1 OR contact_id = ?1',
         'DELETE FROM calls WHERE caller = ?1 OR callee = ?1', 'DELETE FROM reactions WHERE user_id = ?1',

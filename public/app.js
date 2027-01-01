@@ -1433,6 +1433,8 @@ function connect() {
 function enablePush() {
   if (!window.NuboNative) return;
   api('/api/push-config').then(({ config }) => config && window.NuboNative.enablePush(JSON.stringify(config))).catch(() => {});
+  // ცოტა ხანში სერვერს ვატყობინებთ, რა არის ჩართული ტელეფონში.
+  setTimeout(() => { if (me) api('/api/push/report', { method: 'POST', body: { app: window.NuboNative.actions?.() || 0, status: phoneStatus() } }).catch(() => {}); }, 6000);
 }
 window.nuboPushToken = (token) => {
   // actions: აპს შეუძლია ღილაკებიანი შეტყობინების აწყობა.

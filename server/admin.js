@@ -44,12 +44,54 @@ if (command === 'reports') {
   const u = user();
   q('UPDATE users SET banned = NULL WHERE id = ?').run(u.id);
   console.log(`@${u.username} განიბლოკა.`);
+} else if (command === 'push') {
+  checkPush().catch((e) => console.log(`შეცდომა: ${e.message}`)).finally(() => db.close());
 } else if (command === 'stats') {
   const n = (sql) => q(sql).get().n;
   console.log(`მომხმარებელი: ${n('SELECT COUNT(*) AS n FROM users WHERE deleted IS NULL')}`);
   console.log(`შეტყობინება: ${n('SELECT COUNT(*) AS n FROM messages')}`);
   console.log(`ღია საჩივარი: ${n('SELECT COUNT(*) AS n FROM reports WHERE done IS NULL')}`);
 } else {
-  console.log('ბრძანებები: ./admin.sh [reports] | done <ნომერი> | ban <მომხმარებელი> | unban <მომხმარებელი> | admin <მომხმარებელი> | unadmin <მომხმარებელი> | stats');
+  console.log('ბრძანებები: ./admin.sh [reports] | done <ნომერი> | ban <მომხმარებელი> | unban <მომხმარებელი> | admin <მომხმარებელი> | unadmin <მომხმარებელი> | stats | push [მომხმარებელი]');
 }
-db.close();
+if (command !== 'push') db.close();
+
+// რატომ არ მოდის შეტყობინება: ვინ რომელი ტელეფონით არის რეგისტრირებული და რას პასუხობს Google.
+// სატესტო შეტყობინება მიდის მითითებულ მომხმარებელთან (უმისამართოდ — ადმინებთან).
+async function checkPush() {
+  const push = require('./push');
+  const config = push.clientConfig();
+  console.log(config ? `Firebase: ჩართულია (${config.projectId})` : 'Firebase: გამორთულია — secrets საქაღალდის ორი ფაილი.');
+  const target = arg ? user().id : null;
+  const people = q(`SELECT id, username, admin FROM users WHERE deleted IS NULL AND (?1 IS NULL OR id = ?1) ORDER BY admin IS NULL, id DESC LIMIT 20`).all(target);
+  for (const u of people) {
+    const phones = q(`SELECT p.token, p.actions, p.created, s.expires FROM push_tokens p LEFT JOIN sessions s ON s.token = p.session
+      WHERE p.user_id = ? ORDER BY p.created DESC`).all(u.id);
+    const report = q('SELECT data, at FROM push_reports WHERE user_id = ?').get(u.id);
+    console.log(`\n@${u.username}${u.admin ? ' (ადმინი)' : ''}`);
+    if (!report) console.log('  აპიდან ცნობა არ მოსულა (საიტიდან შედის, აპი ძველია ან განახლების შემდეგ არ გაუხსნია).');
+    else {
+      const { app, status } = JSON.parse(report.data);
+      console.log(`  აპი: ${app >= 2 ? 'ახალი' : 'ძველი APK — ახალი დააყენე'} · ${date(report.at)} UTC`);
+      if (status) {
+        const mark = (v) => (v ? 'კი' : 'არა');
+        console.log(`  ნებართვა: ${mark(status.notify && status.messages)} · ზარის არხი: ${mark(status.calls)} · ბატარეა თავისუფალია: ${mark(status.battery)} · ტელეფონი: ${clean(status.maker)}`);
+        if (status.error) console.log(`  ტოკენის შეცდომა: ${clean(status.error)}`);
+      }
+    }
+    if (!phones.length) { console.log('  რეგისტრირებული ტელეფონი: არ არის'); continue; }
+    for (const p of phones) {
+      let line = `  ტელეფონი (${p.actions >= 2 ? 'ახალი აპი' : 'ძველი აპი'}, ${date(p.created)} UTC)`;
+      if (!p.expires || p.expires < Date.now()) line += ' — სესია გასულია';
+      else if (config && (target || u.admin)) {
+        const note = { title: 'Nubo', body: 'სატესტო შეტყობინება', chat: String(u.id) };
+        const dead = await push.send([p.token], p.actions
+          ? { ...note, app: { id: '0', test: '1', sender: 'Nubo', generic: 'სატესტო შეტყობინება', reply: 'პასუხი', read: 'წაკითხულად', mute: 'დადუმება', hint: 'პასუხი', failed: 'ვერ გაიგზავნა' } }
+          : note);
+        if (dead.length) q('DELETE FROM push_tokens WHERE token = ?').run(p.token);
+        line += dead.length ? ' — მისამართი აღარ მოქმედებს (წაიშალა)' : push.lastError() ? ` — Google: ${push.lastError().text}` : ' — Google-მა მიიღო, ტელეფონზე უნდა მოვიდეს';
+      }
+      console.log(line);
+    }
+  }
+}

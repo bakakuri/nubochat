@@ -48,6 +48,7 @@ CREATE INDEX IF NOT EXISTS msg_photo ON messages(photo);
 CREATE TABLE IF NOT EXISTS push_tokens(
   token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS push_user ON push_tokens(user_id);
+CREATE TABLE IF NOT EXISTS push_reports(user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS rooms(
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, owner INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS members(
@@ -538,6 +539,17 @@ async function api(req, res, url) {
   if (route === 'GET /api/push/status') {
     const mine = q('SELECT actions FROM push_tokens WHERE user_id = ? AND session = ? ORDER BY created DESC LIMIT 1').get(me.id, sha(cookieToken(req)));
     return send(res, 200, { configured: !!fcm.clientConfig(), registered: !!mine, level: mine?.actions || 0, error: fcm.lastError()?.text || null });
+  }
+  // აპი გვატყობინებს ტელეფონის მდგომარეობას, რომ „./admin.sh push“-მა მიზეზი თქვას.
+  if (route === 'POST /api/push/report') {
+    const b = await readJson(req);
+    limit(`pushreport:${me.id}`, 30, 600000);
+    const s = b.status && typeof b.status === 'object' ? b.status : null;
+    const data = { app: Number(b.app) || 0, status: s && {
+      ...Object.fromEntries(['notify', 'messages', 'calls', 'battery', 'fullscreen', 'media'].map((k) => [k, !!s[k]])),
+      maker: String(s.maker || '').slice(0, 40), error: s.error ? String(s.error).slice(0, 300) : null } };
+    q('INSERT OR REPLACE INTO push_reports(user_id, data, at) VALUES(?,?,?)').run(me.id, JSON.stringify(data), Date.now());
+    return send(res, 200, {});
   }
   if (route === 'POST /api/push/test') {
     const b = await readJson(req);

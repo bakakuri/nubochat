@@ -14,6 +14,9 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
     CREATE INDEX IF NOT EXISTS calls_caller ON calls(caller);
     CREATE INDEX IF NOT EXISTS calls_callee ON calls(callee);
     UPDATE calls SET ended = created WHERE ended IS NULL;`);
+  // seen: გამოტოვებული ზარი უკვე ნანახია თუ არა (ძველი ზარები ნანახად ითვლება).
+  if (!q('PRAGMA table_info(calls)').all().some((c) => c.name === 'seen')) db.exec('ALTER TABLE calls ADD COLUMN seen INTEGER; UPDATE calls SET seen = 1');
+  const unseen = (userId) => q('SELECT COUNT(*) AS n FROM calls WHERE callee = ? AND answered IS NULL AND ended IS NOT NULL AND seen IS NULL').get(userId).n;
   const live = new Map(); // id -> მიმდინარე ზარი
 
   // TURN-ის საიდუმლოს deploy.sh ქმნის. მის გარეშე ზარი მხოლოდ პირდაპირ კავშირზე იმუშავებს.
@@ -45,6 +48,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
     if (!live.delete(c.id)) return;
     clearTimeout(c.timer);
     q('UPDATE calls SET ended = ? WHERE id = ?').run(Date.now(), c.id);
+    if (reason === 'declined') q('UPDATE calls SET seen = 1 WHERE id = ?').run(c.id); // თვითონ უარყო — ნანახია
     for (const userId of [c.caller, c.callee]) push(userId, 'call', { type: 'end', id: c.id, reason });
   }
 
@@ -90,6 +94,10 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
     }
     if (!route.startsWith('POST /api/call/')) return false;
     const b = await readJson(req, 64 * 1024);
+    if (route === 'POST /api/call/seen') {
+      q('UPDATE calls SET seen = 1 WHERE callee = ? AND ended IS NOT NULL').run(me.id);
+      return send(res, 200, {});
+    }
     const cid = String(b.cid || '');
     if (!CID.test(cid)) throw new Fail(400, 'არასწორი მოთხოვნა');
     const sdp = () => {
@@ -155,5 +163,5 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
     return false;
   }
 
-  return { handle, replay, left, cut };
+  return { handle, replay, left, cut, unseen };
 };

@@ -118,7 +118,7 @@ nav .on{color:#4B35D6}
 nav .on .pic{background:linear-gradient(135deg,rgba(109,74,255,.20),rgba(34,211,238,.22),rgba(255,92,168,.20));animation:navpill .3s ease-out}
 nav .on .pic>img{width:39px;height:39px;filter:drop-shadow(0 4px 6px rgba(109,74,255,.45));animation:navpop .45s cubic-bezier(.3,1.7,.5,1)}
 nav .on .pic .av{box-shadow:0 0 0 2px #fff,0 0 0 4px #6D4AFF;animation:navpop .45s cubic-bezier(.3,1.7,.5,1)}
-.navbadge{position:absolute;top:-3px;right:3px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#D92570;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff}
+.navbadge{position:absolute;top:-3px;right:3px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#E0102B;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff}
 .navbadge[hidden]{display:none}
 @keyframes navpop{from{transform:scale(.65) translateY(6px)}to{transform:none}}
 @keyframes navpill{from{opacity:0;transform:scaleX(.5)}to{opacity:1;transform:none}}
@@ -528,6 +528,7 @@ html.dark .toast{background:#ECECF8;color:#15142B}
 .admintabs{display:grid;grid-template-columns:repeat(6,1fr);margin-left:14px;margin-right:14px}
 .admintabs button{grid-column:span 2;height:38px;padding:0 4px;min-width:0;font-size:13px}
 .admintabs button:nth-child(n+4){grid-column:span 3}
+.admintabs button[data-tab=nubo]{order:-1;grid-column:1/-1}
 .adminbody .section{margin:6px 10px 0}
 .adminbody .hint{padding:0}
 .adminbody .settings .setting{padding-left:18px}
@@ -692,9 +693,6 @@ html.dark .placehead button{background:#2A2A46;color:#CFC6FF}
 .films{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px 16px}
 .films .hint{grid-column:1/-1}
 .film{display:flex;flex-direction:column;gap:3px;color:#15142B;text-decoration:none}
-.film span{position:relative;display:flex;aspect-ratio:4/3;align-items:center;justify-content:center;border-radius:22px;overflow:hidden;background:linear-gradient(145deg,#3B1D5E,#12102A);box-shadow:0 10px 22px rgba(30,20,70,.25)}
-.film i{font-style:normal;font-size:40px}
-.film img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .film b{margin-top:4px;font-size:14px;line-height:1.25;overflow-wrap:anywhere}
 .film small{font-size:12px;color:#55566E}
 .player{position:relative;margin:12px 12px 0;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:#000;box-shadow:0 12px 30px rgba(30,20,70,.3)}
@@ -803,3 +801,99 @@ html.dark .chat.many{background:rgba(18,58,58,.95);border-color:rgba(45,212,191,
 html.dark .chat.unread{background:linear-gradient(135deg,#5B3FD6,#3B3599 55%,#0A6584);color:#fff;border-color:rgba(255,255,255,.35)}
 html.dark .chat.many.unread{background:linear-gradient(135deg,#0D7C72,#0B586F)}
 html.dark .chat.unread :is(.prev,.side){color:#fff}
+
+/* ---- ნავიგაცია: სანახავი წითლად ---- */
+nav a.alert>span{color:#D0021B}
+nav a.alert .pic{background:rgba(224,16,43,.13)}
+.navbadge{min-width:20px;height:20px;line-height:20px;font-size:12px}
+.channel .badge{background:#E0102B}
+.nubotile{position:relative}
+.nubotile .count{position:absolute;top:4px;right:4px;z-index:2;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#E0102B;color:#fff;font-size:11px;font-style:normal;font-weight:700;line-height:20px;text-align:center;box-shadow:0 0 0 2px #fff}
+.nubostrip[hidden]{display:none}
+
+/* ---- კინო: მუშაობს მუქ ფონზე ---- */
+.cinehdr h1{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cinehdr .tool{flex:none}
+.scroll.cinema{margin:10px 8px 0;border-radius:28px;background:linear-gradient(180deg,#161233,#0B0A16 55%);color:#F4F3FF;box-shadow:0 14px 34px rgba(20,14,60,.35)}
+.cinema .hint{padding:30px 20px;text-align:center;color:#B9B6D8}
+.hero-slider{position:relative}
+.heroreel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:28px 28px 0 0}
+.heroreel::-webkit-scrollbar,.reel::-webkit-scrollbar,.seasons::-webkit-scrollbar{display:none}
+.slide{position:relative;flex:0 0 100%;aspect-ratio:4/5;max-height:440px;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always;color:#fff;text-decoration:none}
+.cinema .back,.cinema .fposter{display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(145deg,#3B1D5E,#12102A)}
+.cinema .back,.adthumb{position:absolute;inset:0}
+.cinema .back i,.cinema .fposter i,.adthumb i{font-style:normal;font-size:38px}
+.cinema .back img,.cinema .fposter img,.adthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shadefx{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,10,22,.05) 35%,rgba(11,10,22,.78) 72%,#130F2B);pointer-events:none}
+.slide .slidetext{position:absolute;left:18px;right:18px;bottom:26px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.slide em{font-size:12px;font-style:normal;font-weight:800;color:#FFD166}
+.slide b{font-size:27px;line-height:1.15;overflow-wrap:anywhere;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.slide small{font-size:13px;color:#D9D7F0}
+.playpill{display:inline-flex;align-items:center;min-height:40px;margin-top:4px;padding:0 22px;border-radius:20px;background:#fff;color:#15142B;font-weight:800;font-size:14px}
+.herodots{position:absolute;left:0;right:0;bottom:6px;display:flex;justify-content:center;gap:2px}
+.herodots button{width:18px;height:18px;padding:0;background:none;position:relative}
+.herodots button::after{content:'';position:absolute;inset:6px;border-radius:3px;background:rgba(255,255,255,.35)}
+.herodots button.on::after{inset:6px 2px;background:#fff}
+.cinerow{padding-top:14px}
+.cinehead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px}
+.cinehead h2{font-size:17px}
+.cinehead button{min-height:32px;padding:0 12px;border-radius:16px;background:rgba(255,255,255,.1);color:#CFCBF5;font-size:12px;font-weight:700}
+.reel{display:flex;gap:12px;overflow-x:auto;padding:10px 16px 6px;scrollbar-width:none;scroll-padding-left:16px;scroll-snap-type:x proximity}
+.cinema .film{flex:none;width:126px;color:#F4F3FF;scroll-snap-align:start}
+.cinema .film .fposter{position:relative;aspect-ratio:2/3;border-radius:16px;box-shadow:0 10px 22px rgba(0,0,0,.45)}
+.cinema .film b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cinema .film small{color:#A9A6C9}
+.cinema .films{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;padding:16px 12px}
+.cinema .films .film{width:auto}
+.collection{flex:none;width:170px;display:flex;flex-direction:column;gap:2px;color:#F4F3FF;text-decoration:none;scroll-snap-align:start}
+.collection .stack3{position:relative;display:block;height:150px;margin-bottom:6px}
+.collection .stack3 .fposter{position:absolute;top:0;width:96px;height:144px;border-radius:14px;border:2px solid #201A45;box-shadow:0 8px 18px rgba(0,0,0,.45)}
+.collection .stack3 .fposter:nth-child(1){left:0;z-index:3}
+.collection .stack3 .fposter:nth-child(2){left:37px;z-index:2;filter:brightness(.72);transform:scale(.94)}
+.collection .stack3 .fposter:nth-child(3){left:72px;z-index:1;filter:brightness(.52);transform:scale(.88)}
+.collection b{font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+.collection small{font-size:12px;color:#A9A6C9}
+.billboard{position:relative;height:290px;overflow:hidden;border-radius:28px 28px 0 0}
+.billboard .back img{filter:blur(16px) brightness(.6);transform:scale(1.2)}
+.billboard>.fposter{position:absolute;left:50%;bottom:16px;width:158px;height:237px;translate:-50% 0;border-radius:18px;box-shadow:0 18px 40px rgba(0,0,0,.6)}
+.bigplay{position:absolute;left:50%;top:153px;translate:-50% -50%;display:flex;align-items:center;justify-content:center;width:68px;height:68px;padding-left:5px;border-radius:34px;background:rgba(255,255,255,.93);color:#15142B;font-size:26px;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.stage .player{margin:12px 10px 0}
+.cinema .filminfo p{color:#C9C6E6}
+.cinema .filminfo .meta{font-size:13px;font-weight:700;color:#FFD166}
+.watch{min-height:50px;border-radius:25px;background:#fff;color:#15142B;font-size:15px;font-weight:800}
+.seasons{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.seasons button{flex:none;min-height:36px;padding:0 14px;border-radius:18px;background:rgba(255,255,255,.1);color:#CFCBF5;font-weight:700;font-size:13px}
+.seasons button.on{background:#fff;color:#15142B}
+.eplist{display:flex;flex-direction:column;gap:8px}
+.episode{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 12px;border-radius:18px;background:rgba(255,255,255,.07);color:#F4F3FF;text-align:left}
+.episode.on{background:rgba(124,92,255,.35)}
+.episode i{display:flex;flex:none;align-items:center;justify-content:center;width:40px;height:40px;border-radius:20px;background:rgba(255,255,255,.14);font-style:normal}
+.episode span{min-width:0}
+.episode b,.episode small{display:block;overflow-wrap:anywhere}
+.episode small{font-size:12px;color:#B9B6D8}
+
+/* ---- ადმინი: ნუბოს სივრცეები ---- */
+.subtabs{display:flex;flex-wrap:wrap;gap:6px;padding:4px 14px 10px}
+.subtabs button{min-height:36px;padding:0 14px;border-radius:18px;background:rgba(255,255,255,.88);border:1px solid #fff;font-size:13px;font-weight:700;color:#45436A}
+.subtabs button.on{background:#15142B;color:#fff}
+.nuboadmin{display:flex;flex-direction:column;gap:8px;padding:0 14px 16px}
+.adadd{display:flex;gap:8px}
+.adadd .abtn{flex:1}
+.nuboadmin .settings{margin:0}
+.nuboadmin .hint,.nuboadmin .section{margin:4px 2px}
+.adrow{display:flex;align-items:center;gap:12px;min-height:66px;padding:8px 12px 8px 8px;border-radius:20px;background:rgba(255,255,255,.9);border:1px solid #fff;box-shadow:0 6px 16px rgba(80,70,180,.1);color:#15142B;text-align:left}
+.adrow .mid{flex:1;min-width:0}
+.adrow b,.adrow small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.adrow small{font-size:12px;color:#55566E}
+.adrow>svg{flex:none;width:18px;height:18px}
+.adrow .adthumb{position:relative;inset:auto;display:flex;flex:none;align-items:center;justify-content:center;width:44px;height:62px;border-radius:10px;overflow:hidden;background:linear-gradient(145deg,#3B1D5E,#12102A)}
+.adrow .adthumb i{font-size:20px}
+.admark{display:flex;flex:none;align-items:center;justify-content:center;width:44px;height:44px;border-radius:14px;background:#F1EFFF;font-style:normal;font-size:20px}
+.pickrow{display:flex;align-items:center;gap:12px;min-height:46px;padding:4px 8px}
+.pickrow input{flex:none;width:22px;height:22px;accent-color:#5443D6}
+.pickrow span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pickrow small{color:#55566E;font-size:12px}
+html.dark :is(.subtabs button,.adrow){background:#26263F;border-color:rgba(255,255,255,.09);color:#ECECF8}
+html.dark .subtabs button.on{background:#ECECF8;color:#15142B}
+html.dark :is(.adrow small,.pickrow small){color:#A9A9C6}
+html.dark .admark{background:#33334F}

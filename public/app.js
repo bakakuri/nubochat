@@ -95,31 +95,36 @@ async function api(url, { method = 'GET', body, raw } = {}) {
   return data;
 }
 // ქვედა მენიუ: ხატულები სურათებია, პროფილის ადგილას მომხმარებლის ფოტო.
-let unreadTotal = 0;
+// ნავიგაციის წითელი მრიცხველები: რა არის ჯერ სანახავი.
+let badges = {};
 let badgeTimer = 0;
+const BADGE_LABELS = { chats: 'წაუკითხავი', spaces: 'წაუკითხავი', map: 'ახალი გაზიარება', calls: 'გამოტოვებული ზარი', profile: 'ღია საჩივარი' };
 function paintBadge() {
-  const badge = document.querySelector('nav .navbadge');
-  if (!badge) return;
-  badge.textContent = unreadTotal > 99 ? '99+' : String(unreadTotal);
-  badge.hidden = !unreadTotal;
+  for (const link of document.querySelectorAll('nav a[data-key]')) {
+    const count = badges[link.dataset.key] || 0;
+    const badge = link.querySelector('.navbadge');
+    badge.textContent = count > 99 ? '99+' : String(count);
+    badge.hidden = !count;
+    link.classList.toggle('alert', !!count);
+    const label = link.querySelector('span').textContent;
+    link.setAttribute('aria-label', count ? `${label}, ${t(BADGE_LABELS[link.dataset.key])}: ${count}` : label);
+  }
 }
-// წაუკითხავი წერილების რაოდენობა ჩატების ხატულაზე.
 function refreshBadge() {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(async () => {
     if (!me) return;
     try {
-      unreadTotal = (await api('/api/chats')).chats.reduce((sum, c) => sum + (c.muted ? 0 : c.unread), 0);
+      badges = await api('/api/badges');
       paintBadge();
     } catch { /* შემდეგ ჯერზე */ }
   }, 150);
 }
 function nav(active) {
-  const item = (href, key, pic, label, badge) => el('a', { href, className: active === key ? 'on' : '', 'aria-label': label },
-    el('i', { className: 'pic', 'aria-hidden': 'true' }, pic, badge), el('span', {}, label));
+  const item = (href, key, pic, label) => el('a', { href, className: active === key ? 'on' : '', 'aria-label': label, 'data-key': key },
+    el('i', { className: 'pic', 'aria-hidden': 'true' }, pic, el('b', { className: 'navbadge', hidden: true })), el('span', {}, label));
   const image = (name) => el('img', { src: `/nav-${name}.webp`, alt: '' });
-  const badge = el('b', { className: 'navbadge', hidden: true });
-  const bar = el('nav', {}, item('#/', 'chats', image('chats'), t('ჩატები'), badge), item('#/spaces', 'spaces', image('spaces'), t('სივრცეები')),
+  const bar = el('nav', {}, item('#/', 'chats', image('chats'), t('ჩატები')), item('#/spaces', 'spaces', image('spaces'), t('სივრცეები')),
     item('#/map', 'map', image('map'), t('რუკა')), item('#/calls', 'calls', image('calls'), t('ზარები')), item('#/profile', 'profile', avatar(me), t('პროფილი')));
   queueMicrotask(() => { paintBadge(); refreshBadge(); });
   return bar;
@@ -1120,7 +1125,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(cinema|film|lang|lounge)/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge)/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
@@ -1134,7 +1139,7 @@ async function render() {
   const route = /^#\/(chat|group|groupinfo)\/(\d+)$/.exec(location.hash);
   const waiting = added ? added[1] : ['', '#', '#/'].includes(location.hash) ? pendingAdd.get() : null;
   const spacePage = /^#\/space\/(\d+)$/.exec(location.hash);
-  const own = /^#\/nubo\/(video|cinema|film|lang|lounge)(?:\/([a-z0-9]+))?$/.exec(location.hash);
+  const own = /^#\/nubo\/(video|cinema|film|collection|lang|lounge)(?:\/([a-z0-9]+))?$/.exec(location.hash);
   const code = invited ? invited[1] : ['', '#', '#/'].includes(location.hash) ? pendingSpace.get() : null;
   try {
     if (waiting) return await addScreen(id, waiting);
@@ -1172,7 +1177,8 @@ function connect() {
   for (const [name, handler] of [['message', 'onMessage'], ['update', 'onUpdate'], ['read', 'onRead'], ['group', 'onGroup'], ['location', 'onLocation'], ['typing', 'onTyping'], ['presence', 'onPresence']]) {
     events.addEventListener(name, (e) => view[handler]?.(JSON.parse(e.data))?.catch(() => {}));
   }
-  events.addEventListener('call', (e) => onCall(JSON.parse(e.data)));
+  events.addEventListener('call', (e) => { const data = JSON.parse(e.data); onCall(data); if (data.type === 'end') refreshBadge(); });
+  events.addEventListener('location', refreshBadge);
   events.addEventListener('hello', (e) => { streamId = JSON.parse(e.data).id; sendPresence(); });
   for (const name of ['message', 'update', 'read', 'group']) events.addEventListener(name, refreshBadge);
   resumeSharing();
@@ -1184,7 +1190,7 @@ function enablePush() {
 }
 window.nuboPushToken = (token) => { if (me) api('/api/push-token', { method: 'POST', body: { token, lang } }).catch(() => {}); };
 function signedIn(user, code) { me = user; newCode = code || null; connect(); enablePush(); history.replaceState(null, '', '#/'); render(); }
-function signedOut() { me = null; newCode = null; unreadTotal = 0; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
+function signedOut() { me = null; newCode = null; badges = {}; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
 
 addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => {

@@ -4,8 +4,8 @@ let adminTab = 'stats';
 
 async function adminScreen(id) {
   const body = el('div', { className: 'adminbody' });
-  const TABS = [['stats', 'მიმოხილვა'], ['reports', 'საჩივრები'], ['users', 'მომხმარებლები'], ['spaces', 'სივრცეები'], ['design', 'დიზაინი']];
-  const tabs = TABS.map(([key, label]) => el('button', { type: 'button', onclick: () => { adminTab = key; show().catch((e) => toast(e.message)); } }, t(label)));
+  const TABS = [['stats', 'მიმოხილვა'], ['reports', 'საჩივრები'], ['users', 'მომხმარებლები'], ['spaces', 'სივრცეები'], ['nubo', 'ნუბოს სივრცეები'], ['design', 'დიზაინი']];
+  const tabs = TABS.map(([key, label]) => el('button', { type: 'button', 'data-tab': key, onclick: () => { adminTab = key; show().catch((e) => toast(e.message)); } }, t(label)));
   app.replaceChildren(subhead('#/profile', t('ადმინ პანელი')), el('div', { className: 'segments admintabs', role: 'group' }, ...tabs), el('div', { className: 'scroll' }, body));
   const paintTabs = () => tabs.forEach((tab, i) => { const on = TABS[i][0] === adminTab; tab.className = on ? 'on' : ''; tab.setAttribute('aria-pressed', String(on)); });
 
@@ -157,6 +157,7 @@ async function adminScreen(id) {
       body.replaceChildren(searchbox(roomSearch), roomList);
       return loadRooms();
     }
+    if (tab === 'nubo') return nuboAdmin(body, () => id === renderId && tab === adminTab);
     const nodes = await (tab === 'stats' ? stats() : tab === 'design' ? design() : reports());
     if (id === renderId && tab === adminTab) body.replaceChildren(...nodes.filter(Boolean));
   }

@@ -341,6 +341,51 @@ function removeMember(r, userId) {
 }
 const groupChanged = (roomId, ids) => ids.forEach((id) => push(id, 'group', { id: roomId }));
 
+// ჩატების სია: პირადი და ჯგუფური, ბოლო წერილის ან ზარის მიხედვით.
+function chatList(me) {
+  const direct = q(`
+    WITH mine AS (
+      SELECT CASE WHEN sender = ?1 THEN recipient ELSE sender END AS peer, MAX(id) AS last
+      FROM messages WHERE group_id IS NULL AND (sender = ?1 OR recipient = ?1) GROUP BY peer)
+    SELECT u.id, u.username, u.name, u.avatar, m.id AS last, m.body, m.photo, m.voice, m.dur, m.file, m.file_name, m.deleted, m.created, m.sender,
+      (SELECT COUNT(*) FROM messages x WHERE x.sender = u.id AND x.recipient = ?1 AND x.group_id IS NULL
+        AND x.read_at IS NULL AND x.deleted IS NULL) AS unread
+    FROM mine JOIN users u ON u.id = mine.peer JOIN messages m ON m.id = mine.last`).all(me.id);
+  const groups = q(`
+    SELECT r.id, r.name, r.space, r.cover, 1 AS grp, COALESCE(m.id, 0) AS last, m.body, m.photo, m.voice, m.dur, m.file, m.file_name, m.deleted,
+      COALESCE(m.created, mb.added) AS created, m.sender, u.name AS sender_name,
+      (SELECT COUNT(*) FROM messages x WHERE x.group_id = r.id AND x.id > mb.last_read AND x.sender != ?1 AND x.deleted IS NULL
+        AND x.sender NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ?1)) AS unread
+    FROM members mb JOIN rooms r ON r.id = mb.room_id
+      LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE group_id = r.id AND id > mb.since_id
+        AND sender NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ?1))
+      LEFT JOIN users u ON u.id = m.sender
+    WHERE mb.user_id = ?1 AND r.official IS NULL`).all(me.id);
+  // ჯგუფის ხატულისთვის ორი წევრის სახე
+  const faces = q(`SELECT u.id, u.name, u.avatar FROM members x JOIN users u ON u.id = x.user_id
+    WHERE x.room_id = ? AND x.user_id != ? ORDER BY x.added, x.rowid LIMIT 2`);
+  for (const g of groups) g.faces = faces.all(g.id, me.id);
+  const mine = extras.prefs(me.id);
+  // ბოლო ზარიც „საუბარია“: ჩატს სიის თავში სწევს.
+  const lastCall = q('SELECT video, created, callee, answered FROM calls WHERE (caller = ?1 AND callee = ?2) OR (caller = ?2 AND callee = ?1) ORDER BY id DESC LIMIT 1');
+  for (const c of direct) {
+    c.online = !!extras.status(c.id, me.id)?.online;
+    const call = lastCall.get(me.id, c.id);
+    if (call && call.created > c.created) {
+      c.created = call.created;
+      c.call = { video: !!call.video, missed: !call.answered && call.callee === me.id };
+    }
+  }
+  const chats = [...direct, ...groups];
+  for (const c of chats) {
+    const p = mine.get(c.grp ? `g${c.id}` : String(c.id));
+    c.pinned = !!p?.pinned;
+    c.muted = !!p?.muted;
+  }
+  chats.sort((a, b) => b.pinned - a.pinned || b.created - a.created || b.last - a.last);
+  return chats;
+}
+
 // ---- API ----
 async function api(req, res, url) {
   const route = `${req.method} ${url.pathname}`;
@@ -457,48 +502,20 @@ async function api(req, res, url) {
     return send(res, 200, { user, blocked: safety.hasBlocked(me.id, user.id), status: extras.status(user.id, me.id), muted: extras.isMuted(me.id, String(user.id)) });
   }
 
-  if (route === 'GET /api/chats') {
-    const direct = q(`
-      WITH mine AS (
-        SELECT CASE WHEN sender = ?1 THEN recipient ELSE sender END AS peer, MAX(id) AS last
-        FROM messages WHERE group_id IS NULL AND (sender = ?1 OR recipient = ?1) GROUP BY peer)
-      SELECT u.id, u.username, u.name, u.avatar, m.id AS last, m.body, m.photo, m.voice, m.dur, m.file, m.file_name, m.deleted, m.created, m.sender,
-        (SELECT COUNT(*) FROM messages x WHERE x.sender = u.id AND x.recipient = ?1 AND x.group_id IS NULL
-          AND x.read_at IS NULL AND x.deleted IS NULL) AS unread
-      FROM mine JOIN users u ON u.id = mine.peer JOIN messages m ON m.id = mine.last`).all(me.id);
-    const groups = q(`
-      SELECT r.id, r.name, r.space, r.cover, 1 AS grp, COALESCE(m.id, 0) AS last, m.body, m.photo, m.voice, m.dur, m.file, m.file_name, m.deleted,
-        COALESCE(m.created, mb.added) AS created, m.sender, u.name AS sender_name,
-        (SELECT COUNT(*) FROM messages x WHERE x.group_id = r.id AND x.id > mb.last_read AND x.sender != ?1 AND x.deleted IS NULL
-          AND x.sender NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ?1)) AS unread
-      FROM members mb JOIN rooms r ON r.id = mb.room_id
-        LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE group_id = r.id AND id > mb.since_id
-          AND sender NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ?1))
-        LEFT JOIN users u ON u.id = m.sender
-      WHERE mb.user_id = ?1 AND r.official IS NULL`).all(me.id);
-    // ჯგუფის ხატულისთვის ორი წევრის სახე
-    const faces = q(`SELECT u.id, u.name, u.avatar FROM members x JOIN users u ON u.id = x.user_id
-      WHERE x.room_id = ? AND x.user_id != ? ORDER BY x.added, x.rowid LIMIT 2`);
-    for (const g of groups) g.faces = faces.all(g.id, me.id);
-    const mine = extras.prefs(me.id);
-    // ბოლო ზარიც „საუბარია“: ჩატს სიის თავში სწევს.
-    const lastCall = q('SELECT video, created, callee, answered FROM calls WHERE (caller = ?1 AND callee = ?2) OR (caller = ?2 AND callee = ?1) ORDER BY id DESC LIMIT 1');
-    for (const c of direct) {
-      c.online = !!extras.status(c.id, me.id)?.online;
-      const call = lastCall.get(me.id, c.id);
-      if (call && call.created > c.created) {
-        c.created = call.created;
-        c.call = { video: !!call.video, missed: !call.answered && call.callee === me.id };
-      }
-    }
-    const chats = [...direct, ...groups];
-    for (const c of chats) {
-      const p = mine.get(c.grp ? `g${c.id}` : String(c.id));
-      c.pinned = !!p?.pinned;
-      c.muted = !!p?.muted;
-    }
-    chats.sort((a, b) => b.pinned - a.pinned || b.created - a.created || b.last - a.last);
-    return send(res, 200, { chats });
+  if (route === 'GET /api/chats') return send(res, 200, { chats: chatList(me) });
+
+  // ნავიგაციის მრიცხველები: რა არის ჯერ სანახავი.
+  if (route === 'GET /api/badges') {
+    const muted = extras.prefs(me.id);
+    const admin = !!q('SELECT 1 FROM users WHERE id = ? AND admin IS NOT NULL').get(me.id);
+    return send(res, 200, {
+      chats: chatList(me).reduce((sum, c) => sum + (c.muted ? 0 : c.unread), 0),
+      calls: calls.unseen(me.id),
+      spaces: nubo.unread(me, (id) => !!muted.get(`g${id}`)?.muted),
+      map: places.unseen(me.id),
+      profile: admin ? q(`SELECT (SELECT COUNT(*) FROM reports WHERE done IS NULL) + (SELECT COUNT(*) FROM video_reports WHERE done IS NULL)
+        + (SELECT COUNT(*) FROM space_reports WHERE done IS NULL) AS n`).get().n : 0,
+    });
   }
 
   if (route === 'GET /api/messages') {
@@ -704,7 +721,8 @@ const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson,
 
 const spaces = spacesModule({ db, q, Fail, limit, push, send, readJson, readBody, safety, memberIds, addMember, removeMember, destroyRoom, groupChanged, getMessage, broadcast, saveMessage, saveFile, removeFile, imageType, sendFile, photos: PHOTOS });
 
-const nubo = nuboModule({ db, q, Fail, limit, push, send, readJson, data: DATA, safety, receive: extras.receive, sendFile, addMember, memberIds, destroyRoom, groupChanged });
+const nubo = nuboModule({ db, q, Fail, limit, push, send, readJson, data: DATA, safety, receive: extras.receive, sendFile, addMember, memberIds, destroyRoom, groupChanged,
+  readBody, imageType, saveFile, removeFile, photos: PHOTOS });
 
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
   onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); } });

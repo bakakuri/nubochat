@@ -301,7 +301,9 @@ async function callsScreen(id) {
     if (id !== renderId) return;
     calls = data.calls;
     paint();
+    // ზარების გვერდი ნახა — გამოტოვებულის მრიცხველი იშლება.
+    if (!document.hidden) await api('/api/call/seen', { method: 'POST', body: { cid: CID } }).then(refreshBadge);
   }
-  view = { refresh: load };
+  view = { refresh: load, onCallEnd: load };
   await load();
 }

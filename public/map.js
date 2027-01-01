@@ -227,6 +227,8 @@ async function mapScreen(id) {
     const who = data.people.map((p) => p.id).sort().join();
     if (who !== known && !service) goHome();
     known = who;
+    // რუკა ნახა — ახალი გაზიარების მრიცხველი იშლება.
+    if (!document.hidden) await api('/api/location/seen', { method: 'POST' }).then(refreshBadge);
   }
   async function stopShare() {
     stopWatching();

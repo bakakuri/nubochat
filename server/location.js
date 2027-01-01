@@ -6,6 +6,9 @@ const MINUTES = [15, 60, 480];
 module.exports = ({ db, q, Fail, limit, push, send, readJson, peer, safety }) => {
   db.exec(`CREATE TABLE IF NOT EXISTS shares(user_id INTEGER NOT NULL, viewer_id INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(user_id, viewer_id));
     CREATE TABLE IF NOT EXISTS positions(user_id INTEGER PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, acc INTEGER NOT NULL, updated INTEGER NOT NULL);`);
+  // seen: ნახა თუ არა მიმღებმა რუკაზე ახალი გაზიარება.
+  if (!q('PRAGMA table_info(shares)').all().some((c) => c.name === 'seen')) db.exec('ALTER TABLE shares ADD COLUMN seen INTEGER');
+  const unseen = (userId) => q('SELECT COUNT(*) AS n FROM shares WHERE viewer_id = ? AND seen IS NULL AND until > ?').get(userId, Date.now()).n;
 
   const viewers = (userId) => q('SELECT viewer_id FROM shares WHERE user_id = ? AND until > ?').all(userId, Date.now()).map((r) => r.viewer_id);
   const changed = (ids) => ids.forEach((id) => push(id, 'location', {}));
@@ -60,6 +63,10 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, peer, safety }) =>
         JOIN users u ON u.id = s.user_id JOIN positions p ON p.user_id = s.user_id WHERE s.viewer_id = ? AND s.until > ?`).all(me.id, now);
       return send(res, 200, { mine: to.length ? { until: to[0].until, viewers: to.map(({ until, ...u }) => u) } : null, people });
     }
+    if (route === 'POST /api/location/seen') {
+      q('UPDATE shares SET seen = 1 WHERE viewer_id = ?').run(me.id);
+      return send(res, 200, {});
+    }
     if (route === 'POST /api/location/share') {
       const b = await readJson(req);
       if (!MINUTES.includes(b.minutes) || !Array.isArray(b.to)) throw new Fail(400, 'არასწორი მოთხოვნა');
@@ -93,5 +100,5 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, peer, safety }) =>
     return false;
   }
 
-  return { handle, stop, start, point, talked, cut, forget };
+  return { handle, stop, start, point, talked, cut, forget, unseen };
 };

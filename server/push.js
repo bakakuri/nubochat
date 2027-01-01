@@ -54,11 +54,14 @@ async function accessToken(service) {
 }
 
 // აბრუნებს ტოკენებს, რომლებიც აღარ მოქმედებს და უნდა წაიშალოს.
-// app: ახალ აპს მხოლოდ data მიდის და შეტყობინებას თვითონ აწყობს (ღილაკებით).
-async function send(tokens, { title, body, chat, app }) {
+// app: ახალ აპს მხოლოდ data მიდის და შეტყობინებას თვითონ აწყობს (ღილაკებით, ზარის ეკრანით).
+// ttl: რამდენ ხანს სცადოს Google-მა მიტანა (ზარი გვიან აღარ უნდა რეკავდეს).
+let failure = null; // ბოლო შეცდომა, „შეტყობინებების შემოწმებისთვის“
+async function send(tokens, { title, body, chat, app, ttl }) {
   const setup = load();
   if (!setup || !tokens.length) return [];
-  const auth = await accessToken(setup.service);
+  let auth;
+  try { auth = await accessToken(setup.service); } catch (e) { failure = { at: Date.now(), text: e.message }; throw e; }
   const dead = [];
   await Promise.all(tokens.map(async (token) => {
     const res = await fetch(`${FCM}/v1/projects/${setup.config.projectId}/messages:send`, {
@@ -67,7 +70,7 @@ async function send(tokens, { title, body, chat, app }) {
       body: JSON.stringify({ message: app ? {
         token,
         data: { chat, title, body, ...app },
-        android: { priority: 'HIGH' },
+        android: { priority: 'HIGH', ...(ttl ? { ttl } : {}) },
       } : {
         token,
         notification: { title, body },
@@ -76,12 +79,17 @@ async function send(tokens, { title, body, chat, app }) {
       } }),
       signal: AbortSignal.timeout(10000),
     });
-    if (res.ok) return;
+    if (res.ok) { failure = null; return; }
     const text = await res.text();
     if (res.status === 404 || text.includes('UNREGISTERED')) dead.push(token);
-    else console.error(`FCM ${res.status}: ${text.slice(0, 300)}`);
+    else {
+      let reason = text.slice(0, 200);
+      try { reason = JSON.parse(text).error.message; } catch {}
+      failure = { at: Date.now(), text: `${res.status}: ${reason}` };
+      console.error(`FCM ${res.status}: ${text.slice(0, 300)}`);
+    }
   }));
   return dead;
 }
 
-module.exports = { send, clientConfig: () => load()?.config || null };
+module.exports = { send, clientConfig: () => load()?.config || null, lastError: () => failure };

@@ -39,8 +39,20 @@ public class NuboMessaging extends FirebaseMessagingService {
         Map<String, String> data = message.getData();
         String chat = data.get("chat");
         String title = data.get("title");
-        if (!validChat(chat) || title == null || MainActivity.visible) return;
+        String type = data.get("type");
+        String call = data.get("call");
+        if ("call-end".equals(type)) {
+            if (NuboCall.validId(call)) ended(call, chat, title, data);
+            return;
+        }
+        // შემოწმების შეტყობინება ღია აპზეც ჩანს.
+        boolean test = "1".equals(data.get("test")) || "0".equals(call);
+        if (!validChat(chat) || title == null || (MainActivity.visible && !test)) return;
         String body = data.get("body");
+        if ("call".equals(type)) {
+            NuboCall.ring(this, data, title, body == null ? "" : body);
+            return;
+        }
         if (data.containsKey("reply")) {
             String text = fetchText(chat, data.get("id"));
             if (text != null) {
@@ -49,6 +61,24 @@ public class NuboMessaging extends FirebaseMessagingService {
             }
         }
         show(this, chat, title, body == null ? "" : body, data);
+    }
+
+    // ზარი შეწყდა ან სხვაგან უპასუხეს: რეკვა ჩერდება; უპასუხოზე რჩება „გამოტოვებული“.
+    private void ended(String call, String chat, String title, Map<String, String> data) {
+        NuboCall.stop(this, call);
+        if (!"1".equals(data.get("missed")) || !validChat(chat) || title == null || MainActivity.visible) return;
+        Intent open = new Intent(this, MainActivity.class)
+                .setData(Uri.parse("nubo://chat/" + chat))
+                .putExtra("chat", chat)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification.Builder b = builder(this)
+                .setContentTitle(title)
+                .setContentText(data.get("body"))
+                .setContentIntent(PendingIntent.getActivity(this, 0, open,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_MISSED_CALL);
+        getSystemService(NotificationManager.class).notify("missed-" + chat, 0, b.build());
     }
 
     static boolean validChat(String chat) {
@@ -106,6 +136,7 @@ public class NuboMessaging extends FirebaseMessagingService {
         extra.putString("chat", chat);
         extra.putString("title", data.get("title"));
         extra.putString("failed", data.get("failed"));
+        extra.putString("test", data.get("test"));
         Intent intent = new Intent(context, NuboActions.class)
                 .setAction(what)
                 .setData(Uri.parse("nubo://chat/" + chat + "/" + what))

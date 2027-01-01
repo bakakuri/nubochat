@@ -8,7 +8,7 @@ const path = require('node:path');
 const RING_MS = 45000;
 const CID = /^[a-z0-9]{8,32}$/;
 
-module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDir, turnHost, peer, ring, safety }) => {
+module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDir, turnHost, peer, ring, ringEnd, safety }) => {
   db.exec(`CREATE TABLE IF NOT EXISTS calls(id INTEGER PRIMARY KEY AUTOINCREMENT, caller INTEGER NOT NULL, callee INTEGER NOT NULL,
     video INTEGER NOT NULL, created INTEGER NOT NULL, answered INTEGER, ended INTEGER);
     CREATE INDEX IF NOT EXISTS calls_caller ON calls(caller);
@@ -50,7 +50,10 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
     q('UPDATE calls SET ended = ? WHERE id = ?').run(Date.now(), c.id);
     if (reason === 'declined') q('UPDATE calls SET seen = 1 WHERE id = ?').run(c.id); // თვითონ უარყო — ნანახია
     for (const userId of [c.caller, c.callee]) push(userId, 'call', { type: 'end', id: c.id, reason });
+    if (!c.answered) phone(ringEnd(c.from, c.callee, c.id, reason)); // ტელეფონი რეკვას წყვეტს
   }
+  // ტელეფონის შეტყობინება ზარს არ აყოვნებს და მისი შეცდომა ზარს არ აფუჭებს.
+  const phone = (sending) => sending.catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message));
 
   const ringData = (c) => ({ type: 'ring', id: c.id, video: c.video, from: c.from, sdp: c.offer });
 
@@ -121,7 +124,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
       c.timer.unref();
       live.set(c.id, c);
       push(other.id, 'call', ringData(c));
-      ring(me, other.id);
+      phone(ring(me, other.id, c.id, video));
       return send(res, 200, { id: c.id });
     }
 
@@ -145,6 +148,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
       q('UPDATE calls SET answered = ? WHERE id = ?').run(c.answered, c.id);
       push(c.caller, 'call', { type: 'answer', id: c.id, cid: c.callerCid, sdp: answer });
       push(c.callee, 'call', { type: 'taken', id: c.id, cid });
+      phone(ringEnd(c.from, c.callee, c.id, 'answered'));
       return send(res, 200, {});
     }
     if (route === 'POST /api/call/ice') {

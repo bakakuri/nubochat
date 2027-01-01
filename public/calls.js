@@ -223,6 +223,34 @@ async function flipCamera() {
   } catch { toast(t('კამერის შეცვლა ვერ მოხერხდა')); }
 }
 
+// ტელეფონის ზარის ეკრანზე „პასუხს“ დააჭირეს: ვპასუხობთ, როგორც კი ზარი სერვერიდან მოვა.
+let wanted = 0;
+function answerFromPhone(id) {
+  if (!me || !id) return;
+  window.NuboNative?.answered?.();
+  if (call?.id === id) return answerCall();
+  if (call) return;
+  wanted = id;
+  connect(); // სერვერი მიმდინარე ზარს თავიდან გამოგზავნის
+  setTimeout(() => {
+    if (wanted !== id) return;
+    wanted = 0;
+    window.NuboNative?.inCall?.(false);
+    toast(t('ზარი უკვე დასრულდა'));
+  }, 10000);
+}
+window.nuboAnswer = answerFromPhone;
+
+// შემომავალი ზარი რეკავს. ეკრანი თუ არ ჩანს, ამას ტელეფონის შეტყობინება აკეთებს.
+function announce(c) {
+  if (document.hidden && window.NuboNative?.stopRing) return;
+  window.NuboNative?.stopRing?.(String(c.id));
+  ringtone(true);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && call?.state === 'in' && !ringer) announce(call);
+});
+
 // სერვერიდან მოსული მოვლენები (ნებისმიერ ეკრანზე).
 function onCall(data) {
   if (data.type === 'ring') {
@@ -232,7 +260,7 @@ function onCall(data) {
     callScreen(c);
     c.ui.incoming();
     c.ui.say(c.video ? t('შემომავალი ვიდეოზარი') : t('შემომავალი ზარი'));
-    ringtone(true);
+    if (wanted === c.id) { wanted = 0; answerCall(); } else announce(c);
     return;
   }
   const c = call;

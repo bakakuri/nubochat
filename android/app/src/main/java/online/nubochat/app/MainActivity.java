@@ -3,6 +3,9 @@ package online.nubochat.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.app.KeyguardManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -10,6 +13,13 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.TextView;
 import android.graphics.Color;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -29,6 +39,7 @@ import android.view.WindowManager;
 
 import com.google.firebase.messaging.FirebaseMessaging;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -52,6 +63,10 @@ public class MainActivity extends Activity {
     private String geoOrigin;
     private View fullView; // ვიდეო მთელ ეკრანზე
     private WebChromeClient.CustomViewCallback fullCallback;
+    private TextView cover; // დაბლოკილ ეკრანზე ჩატები არ უნდა გამოჩნდეს, სანამ ზარი არ აიწყობა
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable giveUp = () -> lockScreen(false);
+    private volatile String tokenError;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -173,6 +188,108 @@ public class MainActivity extends Activity {
         String chat = chatFrom(getIntent());
         if (chat != null) web.loadUrl(HOME + chat);
         else if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
+        // „პასუხი“ დააჭირეს დახურულ აპზე: საიტი გახსნისთანავე უპასუხებს.
+        if (NuboCall.pending() > 0) lockScreen(true);
+    }
+
+    // ზარის დროს აპი დაბლოკილ ეკრანზეც ჩანს; ზარის შემდეგ ისევ იმალება.
+    private void lockScreen(boolean on) {
+        handler.removeCallbacks(giveUp);
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(on);
+            setTurnScreenOn(on);
+        } else if (on) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
+        if (on && cover == null && getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+            cover = new TextView(this);
+            cover.setText("Nubo ✆ …");
+            cover.setTextSize(24);
+            cover.setTextColor(Color.WHITE);
+            cover.setGravity(Gravity.CENTER);
+            cover.setBackgroundColor(Color.parseColor("#15142B"));
+            addContentView(cover, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        }
+        if (on) handler.postDelayed(giveUp, 25000);
+        else uncover();
+    }
+
+    private void uncover() {
+        if (cover == null) return;
+        ((ViewGroup) cover.getParent()).removeView(cover);
+        cover = null;
+    }
+
+    private void sendToken() {
+        FirebaseMessaging.getInstance().getToken()
+                .addOnSuccessListener(token -> {
+                    tokenError = null;
+                    web.evaluateJavascript("window.nuboPushToken && window.nuboPushToken(" + JSONObject.quote(token) + ")", null);
+                })
+                .addOnFailureListener(e -> tokenError = String.valueOf(e.getMessage()));
+    }
+
+    private boolean granted(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean channelOn(String id) {
+        if (Build.VERSION.SDK_INT < 26) return true;
+        NotificationChannel channel = getSystemService(NotificationManager.class).getNotificationChannel(id);
+        return channel == null || channel.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT;
+    }
+
+    // პარამეტრების გვერდის გახსნა; თუ ტელეფონს ასეთი გვერდი არ აქვს, აპის საერთო გვერდი.
+    private void openPhoneSettings(String which) {
+        Uri me = Uri.parse("package:" + getPackageName());
+        List<Intent> tries = new ArrayList<>();
+        if ("media".equals(which)) {
+            if (!granted(Manifest.permission.RECORD_AUDIO) || !granted(Manifest.permission.CAMERA)) {
+                requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA}, ASK_NOTIFICATIONS);
+                return;
+            }
+        } else if ("notify".equals(which)) {
+            if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)
+                    && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                tries.add(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+            }
+        } else if ("battery".equals(which)) {
+            tries.add(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me));
+        } else if ("fullscreen".equals(which)) {
+            if (Build.VERSION.SDK_INT >= 34) tries.add(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me));
+        } else if ("autostart".equals(which)) {
+            // ზოგი მწარმოებელი დახურულ აპს საერთოდ არ აღვიძებს, სანამ „ავტოგაშვება“ არ ჩაირთვება.
+            String[][] screens = {
+                    {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+                    {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+                    {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+                    {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+                    {"com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+            };
+            for (String[] screen : screens) tries.add(new Intent().setClassName(screen[0], screen[1]));
+        } else if ("miui".equals(which)) {
+            tries.add(new Intent("miui.intent.action.APP_PERM_EDITOR")
+                    .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                    .putExtra("extra_pkgname", getPackageName()));
+        }
+        tries.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
+        for (Intent intent : tries) {
+            try {
+                startActivity(intent);
+                return;
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+            }
+        }
     }
 
     // საიტიდან გამოძახება: ჩართე შეტყობინებები და დააბრუნე ტოკენი.
@@ -188,15 +305,63 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void inCall(boolean on) {
             runOnUiThread(() -> {
-                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (on) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    handler.removeCallbacks(giveUp);
+                    uncover();
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    lockScreen(false);
+                }
             });
         }
 
         // საიტმა უნდა იცოდეს, რომ აპს ღილაკებიანი შეტყობინების აწყობა შეუძლია.
         @JavascriptInterface
         public int actions() {
-            return 1;
+            return 2; // 2: ზარის ეკრანიც
+        }
+
+        // რომელ ზარზე დააჭირეს „პასუხს“ (0 — არცერთზე).
+        @JavascriptInterface
+        public long pending() {
+            return NuboCall.pending();
+        }
+
+        @JavascriptInterface
+        public void answered() {
+            NuboCall.answered();
+        }
+
+        // ზარი უკვე საიტის ეკრანზე ჩანს: ტელეფონის რეკვა ჩერდება.
+        @JavascriptInterface
+        public void stopRing(String id) {
+            if (NuboCall.validId(id)) NuboCall.stop(MainActivity.this, id);
+        }
+
+        // „შეტყობინებების შემოწმება“: რა არის ჩართული ტელეფონში.
+        @JavascriptInterface
+        public String status() {
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            try {
+                return new JSONObject()
+                        .put("notify", manager.areNotificationsEnabled())
+                        .put("messages", channelOn(NuboMessaging.CHANNEL))
+                        .put("calls", channelOn(NuboCall.CHANNEL))
+                        .put("battery", getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()))
+                        .put("fullscreen", Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent())
+                        .put("media", granted(Manifest.permission.RECORD_AUDIO) && granted(Manifest.permission.CAMERA))
+                        .put("maker", Build.MANUFACTURER)
+                        .put("error", tokenError == null ? JSONObject.NULL : tokenError)
+                        .toString();
+            } catch (JSONException e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void openSettings(String which) {
+            runOnUiThread(() -> openPhoneSettings(which));
         }
 
         // ჩატი წაკითხულია: მისი შეტყობინება ქრება.
@@ -213,8 +378,7 @@ public class MainActivity extends Activity {
                         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
                 }
-                FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token -> web.evaluateJavascript(
-                        "window.nuboPushToken && window.nuboPushToken(" + JSONObject.quote(token) + ")", null));
+                sendToken();
             });
         }
     }
@@ -294,6 +458,11 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         String chat = chatFrom(intent);
         if (chat != null) web.evaluateJavascript("location.hash = '" + chat + "'", null);
+        long call = NuboCall.pending();
+        if (call > 0) {
+            lockScreen(true);
+            web.evaluateJavascript("window.nuboAnswer && window.nuboAnswer(" + call + ")", null);
+        }
     }
 
     @Override

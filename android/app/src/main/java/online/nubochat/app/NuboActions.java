@@ -20,10 +20,19 @@ public class NuboActions extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String what = intent.getAction();
         String chat = intent.getStringExtra("chat");
+        if ("decline".equals(what)) {
+            decline(context, intent.getStringExtra("call"));
+            return;
+        }
         if (what == null || !NuboMessaging.validChat(chat)) return;
         Bundle input = RemoteInput.getResultsFromIntent(intent);
         CharSequence typed = input == null ? null : input.getCharSequence(NuboMessaging.REPLY_KEY);
         String text = typed == null ? "" : typed.toString().trim();
+        // შემოწმების შეტყობინება: ღილაკი მუშაობს, სერვერზე არაფერი იგზავნება.
+        if ("1".equals(intent.getStringExtra("test"))) {
+            done(context, chat, intent.getStringExtra("title"), "✓ " + what);
+            return;
+        }
 
         PendingResult pending = goAsync();
         new Thread(() -> {
@@ -45,6 +54,24 @@ public class NuboActions extends BroadcastReceiver {
                 }
             } catch (IOException | JSONException | NumberFormatException e) {
                 done(context, chat, intent.getStringExtra("title"), "✕ " + intent.getStringExtra("failed"));
+            } finally {
+                pending.finish();
+            }
+        }).start();
+    }
+
+    // ზარის უარყოფა აპის გახსნის გარეშე.
+    private void decline(Context context, String call) {
+        if (!NuboCall.validId(call)) return;
+        NuboCall.stop(context, call);
+        long id = Long.parseLong(call);
+        if (id == 0) return; // შემოწმების ზარი
+        PendingResult pending = goAsync();
+        new Thread(() -> {
+            try {
+                NuboMessaging.request("/api/call/end", new JSONObject().put("id", id).put("cid", "phonedecline"));
+            } catch (IOException | JSONException ignored) {
+                // კავშირი არ არის: ზარი 45 წამში თავისით დასრულდება.
             } finally {
                 pending.finish();
             }

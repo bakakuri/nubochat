@@ -13,6 +13,7 @@ public class NuboApplication extends Application {
             getSystemService(NotificationManager.class).createNotificationChannel(
                     new NotificationChannel("messages", "შეტყობინებები", NotificationManager.IMPORTANCE_HIGH));
         }
+        NuboCall.createChannel(this);
         // დახურულ აპზე შეტყობინება რომ მოვიდეს, Firebase აქვე უნდა ჩაირთოს.
         Push.start(this);
     }

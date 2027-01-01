@@ -56,6 +56,7 @@ const ICONS = {
   crown: 'M4 18h16M4 18L3 8l5 4 4-7 4 7 5-4-1 10',
   spark: 'M12 3l2.2 6.3L20.5 12l-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.2z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
+  bell: 'M6 16v-5a6 6 0 1112 0v5l2 2H4zM10 21a2 2 0 004 0',
   archive: 'M3 4h18v4H3zM5 8v11a1 1 0 001 1h12a1 1 0 001-1V8M10 12h4',
   location: 'M12 21s7-6 7-12a7 7 0 10-14 0c0 6 7 12 7 12zM12 11.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z',
   doc: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7',
@@ -443,7 +444,11 @@ async function chatsScreen(id) {
   const friends = el('div', { className: 'friends' });
   const list = el('div', { className: 'chatlist' });
   const row = (c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return swipeRow(c, node, load); };
-  const scroller = el('div', { className: 'scroll withfab' }, pull, folder, friends, list);
+  // ტელეფონი თუ შეტყობინებას ან ზარს არ გაატარებს, ადამიანმა უნდა იცოდეს.
+  const setup = needsSetup() && !setupHidden() ? el('div', { className: 'setup' },
+    el('a', { href: '#/notify' }, t('შეტყობინებები და ზარები რომ მოვიდეს, დაასრულე გამართვა')),
+    el('button', { type: 'button', 'aria-label': t('დახურვა'), onclick: () => { setupHidden(true); setup.remove(); } }, '✕')) : null;
+  const scroller = el('div', { className: 'scroll withfab' }, pull, setup || '', folder, friends, list);
   pullDown(scroller, pull, () => { if (!shelf) { shelf = true; paint(); } });
   const toggle = el('button', { type: 'button', className: 'tool', 'aria-label': t('ძებნა'), onclick: () => { lastSearch = null; location.hash = '#/search'; } }, icon('search'));
   const empty = el('div', { className: 'empty' }, el('img', { src: '/plane.webp', alt: '' }),
@@ -1330,6 +1335,7 @@ function profileScreen() {
     el('div', { className: 'settings' },
       me.admin ? setting('crown', t('ადმინ პანელი'), { href: '#/admin' }) : null,
       setting('globe', t('ენა'), {}, langSwitch(profileScreen)),
+      setting('bell', t('შეტყობინებები და ზარები'), { href: '#/notify' }, needsSetup() ? el('span', { className: 'badge' }, '!') : undefined),
       setting('lock', me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება'), { onclick: askCode }),
       inApp() ? null : setting('download', t('Android აპის ჩამოტვირთვა'), { href: APK }),
       setting('shield', t('კონფიდენციალურობა'), { href: '#/privacy' })),
@@ -1353,7 +1359,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin', '#/notify'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
@@ -1382,6 +1388,7 @@ async function render() {
     else if (location.hash === '#/spaces') await spacesScreen(id);
     else if (own) await nuboScreen(id, own[1], own[2]);
     else if (location.hash === '#/calls') await callsScreen(id);
+    else if (location.hash === '#/notify') await notifyScreen(id);
     else if (location.hash === '#/map') await mapScreen(id);
     else if (location.hash === '#/ai') aiScreen();
     else if (location.hash === '#/qr') qrScreen();
@@ -1397,6 +1404,13 @@ async function render() {
 const sendPresence = () => {
   if (me && streamId) api('/api/presence', { method: 'POST', body: { stream: streamId, visible: !document.hidden } }).catch(() => {});
 };
+// მთავარ გვერდზე შეხსენება ერთხელ იმალება და მერე აღარ ჩანს.
+function setupHidden(hide) {
+  try {
+    if (hide) localStorage.setItem('nubo-setup', '1');
+    return !!localStorage.getItem('nubo-setup');
+  } catch { return !!hide; }
+}
 function connect() {
   events?.close();
   streamId = null;
@@ -1436,5 +1450,6 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('DOMContentLoaded', async () => {
   try { me = (await api('/api/me')).user; connect(); enablePush(); }
   catch (e) { if (e.status !== 401) toast(e.message); }
-  render();
+  await render();
+  answerFromPhone(window.NuboNative?.pending?.()); // აპი ზარზე პასუხისთვის გაიხსნა
 });

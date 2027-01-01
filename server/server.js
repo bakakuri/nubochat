@@ -253,6 +253,13 @@ const NOTES = { // [ფოტო, ხმოვანი, ტექსტი, ზ
   ru: ['Новое фото', 'Голосовое сообщение', 'Новое сообщение', 'Входящий звонок', 'Новое видео', 'Новый файл', 'Видеосообщение', 'Геопозиция'],
   de: ['Neues Foto', 'Sprachnachricht', 'Neue Nachricht', 'Eingehender Anruf', 'Neues Video', 'Neue Datei', 'Videonachricht', 'Standort'],
 };
+// ზარის ეკრანი: [პასუხი, უარყოფა, ხმის ზარი, ვიდეოზარი, გამოტოვებული ზარი]
+const CALLS = {
+  ka: ['პასუხი', 'უარყოფა', 'შემომავალი ზარი', 'შემომავალი ვიდეოზარი', 'გამოტოვებული ზარი'],
+  en: ['Answer', 'Decline', 'Incoming call', 'Incoming video call', 'Missed call'],
+  ru: ['Ответить', 'Отклонить', 'Входящий звонок', 'Входящий видеозвонок', 'Пропущенный звонок'],
+  de: ['Annehmen', 'Ablehnen', 'Eingehender Anruf', 'Eingehender Videoanruf', 'Verpasster Anruf'],
+};
 // ტელეფონის შეტყობინების ღილაკები: [პასუხი, წაკითხულად, დადუმება, ველის წარწერა, ვერ გაიგზავნა]
 const BUTTONS = {
   ka: ['პასუხი', 'წაკითხულად', 'დადუმება 8 სთ', 'დაწერე პასუხი', 'ვერ გაიგზავნა'],
@@ -260,18 +267,23 @@ const BUTTONS = {
   ru: ['Ответить', 'Прочитано', 'Без звука 8 ч', 'Введите ответ', 'Не отправлено'],
   de: ['Antworten', 'Gelesen', '8 Std. stumm', 'Antwort schreiben', 'Nicht gesendet'],
 };
-// თითო ტელეფონს თავის ენაზე; ახალ აპს (actions) ღილაკებიანი შეტყობინება ეწყობა.
-async function deliver(userId, make) {
+// თითო ტელეფონს თავის ენაზე; level: 0 ძველი აპი, 1 ღილაკები, 2 ღილაკები და ზარის ეკრანი.
+// make თუ null-ს აბრუნებს, იმ აპს არაფერი ეგზავნება. აბრუნებს, რამდენ ტელეფონზე გაიგზავნა.
+async function deliver(userId, make, session = null) {
   const rows = q(`SELECT p.token, p.lang, p.actions FROM push_tokens p JOIN sessions s ON s.token = p.session
-                  WHERE p.user_id = ? AND s.expires > ?`).all(userId, Date.now());
+                  WHERE p.user_id = ?1 AND s.expires > ?2 AND (?3 IS NULL OR p.session = ?3)`).all(userId, Date.now(), session);
+  let sent = 0;
   for (const lang of Object.keys(NOTES)) {
-    for (const actions of [false, true]) {
-      const tokens = rows.filter((r) => (NOTES[r.lang] ? r.lang : 'ka') === lang && !!r.actions === actions).map((r) => r.token);
-      if (!tokens.length) continue;
-      const dead = await fcm.send(tokens, make(lang, actions));
+    for (const level of [0, 1, 2]) {
+      const tokens = rows.filter((r) => (NOTES[r.lang] ? r.lang : 'ka') === lang && Math.min(r.actions || 0, 2) === level).map((r) => r.token);
+      const note = tokens.length ? make(lang, level) : null;
+      if (!note) continue;
+      const dead = await fcm.send(tokens, note);
+      sent += tokens.length - dead.length;
       for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
     }
   }
+  return sent;
 }
 async function notify(from, to, msg, urgent = false) {
   // Nubo-ს არხებში ტელეფონის შეტყობინება არ მიდის: ხალხი ბევრია.
@@ -281,20 +293,35 @@ async function notify(from, to, msg, urgent = false) {
   for (const userId of audience(msg)) {
     // დადუმებული და დაარქივებული ჩატი ტელეფონს არ აწუხებს; SOS მაინც მიდის.
     if (userId === from.id || (!urgent && (extras.isMuted(userId, chat) || extras.isArchived(userId, chat)))) continue;
-    await deliver(userId, (lang, actions) => {
+    await deliver(userId, (lang, level) => {
       const what = NOTES[lang][kind];
       const note = { title: to.room ? to.room.name : from.name, body: to.room ? `${from.name}: ${what}` : what, chat };
-      if (!actions) return note;
+      if (!level) return note;
       const [reply, read, mute, hint, failed] = BUTTONS[lang];
       return { ...note, app: { id: String(msg.id), sender: from.name, generic: what, reply, read, mute, hint, failed } };
     });
   }
 }
 
+// ზარის ეკრანის მონაცემები (level 2): აპი თვითონ რეკავს.
+function callNote(lang, from, callId, video) {
+  const [answer, decline, voiceCall, videoCall] = CALLS[lang];
+  const body = video ? videoCall : voiceCall;
+  return { title: from.name, body, chat: String(from.id), ttl: '45s',
+    app: { type: 'call', call: String(callId), video: video ? '1' : '0', answer, decline } };
+}
 // შემომავალი ზარის შეტყობინება ტელეფონზე (თუ Firebase ჩართულია).
-async function ring(from, userId) {
+async function ring(from, userId, callId, video) {
   if (extras.isArchived(userId, String(from.id))) return;
-  await deliver(userId, (lang) => ({ title: from.name, body: NOTES[lang][3], chat: String(from.id) }));
+  await deliver(userId, (lang, level) => (level === 2 ? callNote(lang, from, callId, video)
+    : { title: from.name, body: NOTES[lang][3], chat: String(from.id) }));
+}
+// ზარი დასრულდა ან სხვაგან უპასუხეს: ტელეფონმა რეკვა უნდა შეწყვიტოს.
+async function ringEnd(from, userId, callId, reason) {
+  if (extras.isArchived(userId, String(from.id))) return;
+  const missed = reason === 'cancelled' || reason === 'missed' || reason === 'lost';
+  await deliver(userId, (lang, level) => (level < 2 ? null
+    : { title: from.name, body: CALLS[lang][4], chat: String(from.id), app: { type: 'call-end', call: String(callId), missed: missed ? '1' : '0' } }));
 }
 
 // ---- ფაილები ----
@@ -507,13 +534,34 @@ async function api(req, res, url) {
     return send(res, 200, { code });
   }
   if (route === 'GET /api/push-config') return send(res, 200, { config: fcm.clientConfig() });
+  // შეტყობინებების შემოწმება: რა აკლია და რას პასუხობს Google.
+  if (route === 'GET /api/push/status') {
+    const mine = q('SELECT actions FROM push_tokens WHERE user_id = ? AND session = ? ORDER BY created DESC LIMIT 1').get(me.id, sha(cookieToken(req)));
+    return send(res, 200, { configured: !!fcm.clientConfig(), registered: !!mine, level: mine?.actions || 0, error: fcm.lastError()?.text || null });
+  }
+  if (route === 'POST /api/push/test') {
+    const b = await readJson(req);
+    limit(`pushtest:${me.id}`, 12, 600000);
+    const session = sha(cookieToken(req));
+    const make = (l, level) => {
+      if (b.call) return level === 2 ? callNote(l, { id: me.id, name: 'Nubo' }, 0, false) : null;
+      const note = { title: 'Nubo', body: NOTES[l][2], chat: String(me.id) };
+      if (!level) return note;
+      const [reply, read, mute, hint, failed] = BUTTONS[l];
+      return { ...note, app: { id: '0', test: '1', sender: 'Nubo', generic: NOTES[l][2], reply, read, mute, hint, failed } };
+    };
+    const run = () => deliver(me.id, make, session).catch((e) => { console.error('შეტყობინება ვერ გაიგზავნა:', e.message); return 0; });
+    if (b.later) { setTimeout(run, 10000).unref(); return send(res, 200, { later: true }); }
+    const sent = await run();
+    return send(res, 200, { sent, error: sent ? null : fcm.lastError()?.text || null });
+  }
   if (route === 'POST /api/push-token') {
     const b = await readJson(req);
     const token = String(b.token || '');
     if (!/^[A-Za-z0-9_:-]{20,4096}$/.test(token)) throw new Fail(400, 'არასწორი მოთხოვნა');
     limit(`push:${me.id}`, 30, 600000);
     q('INSERT OR REPLACE INTO push_tokens(token, user_id, session, created, lang, actions) VALUES(?,?,?,?,?,?)')
-      .run(token, me.id, sha(cookieToken(req)), Date.now(), Object.hasOwn(NOTES, b.lang) ? b.lang : 'ka', b.actions ? 1 : null);
+      .run(token, me.id, sha(cookieToken(req)), Date.now(), Object.hasOwn(NOTES, b.lang) ? b.lang : 'ka', [1, 2].includes(Number(b.actions)) ? Number(b.actions) : null);
     q(`DELETE FROM push_tokens WHERE user_id = ?1 AND token NOT IN
        (SELECT token FROM push_tokens WHERE user_id = ?1 ORDER BY created DESC, rowid DESC LIMIT 10)`).run(me.id);
     return send(res, 200, {});
@@ -758,7 +806,7 @@ const safety = safetyModule({ db, q, Fail, limit, push, send, readJson, peer, on
   q('DELETE FROM sos WHERE (user_id = ?1 AND contact_id = ?2) OR (user_id = ?2 AND contact_id = ?1)').run(a, b);
 } });
 
-const calls = callsModule({ db, q, Fail, limit, push, streams, send, readJson, peer, ring, safety,
+const calls = callsModule({ db, q, Fail, limit, push, streams, send, readJson, peer, ring, ringEnd, safety,
   secretsDir: process.env.SECRETS_DIR || path.join(__dirname, '..', 'secrets'), turnHost: process.env.TURN_HOST });
 
 const places = locationModule({ db, q, Fail, limit, push, send, readJson, peer, safety });

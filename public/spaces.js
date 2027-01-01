@@ -6,7 +6,7 @@ const kindOf = (kind) => (Object.hasOwn(SPACE_KINDS, kind) ? kind : 'other');
 // სურათი: ატვირთული, ან თემის ღრუბლიანი ილუსტრაცია.
 const coverUrl = (name, kind) => (name ? `/api/spaces/photos/${name}` : `/art-${kindOf(kind)}.webp`);
 const spaceTile = (kind, cover) => el('span', { className: `tile k-${kindOf(kind)}${cover ? ' photo' : ' cloudy'}`, 'aria-hidden': 'true' }, el('img', { src: coverUrl(cover, kind), alt: '' }));
-const uploadCover = async (id, blob) => api(`/api/spaces/photo?id=${id}`, { method: 'POST', raw: blob });
+const uploadCover = async (id, blob) => upJob(blob, { label: t('ფოტო') }).send(`/api/spaces/photo?id=${id}`, blob);
 const spacePost = (path, body) => api(`/api/spaces/${path}`, { method: 'POST', body });
 const spaceLink = (code) => `${location.origin}/#/s/${code}`;
 

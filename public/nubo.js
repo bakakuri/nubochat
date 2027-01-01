@@ -469,15 +469,16 @@ async function videoScreen(id, only) {
   function publish(f) {
     if (f.size > 40 * 1024 * 1024) return toast(t('ვიდეო 40 MB-ზე დიდია'));
     const caption = el('textarea', { className: 'field', rows: 3, placeholder: t('აღწერა'), 'aria-label': t('აღწერა'), maxLength: 300 });
-    const progress = el('p', { className: 'hint', role: 'status' }, `${f.name} · ${sizeLabel(f.size)}`);
+    const progress = el('p', { className: 'hint' }, `${f.name} · ${sizeLabel(f.size)}`);
     formSheet([el('p', { className: 'ask' }, t('ვიდეოს ყველა Nubo-ს მომხმარებელი ნახავს. ატვირთე მხოლოდ შენი ვიდეო.')), caption, progress], [t('გამოქვეყნება'), async () => {
-      const job = uploadFile(`/api/nubo/videos?caption=${encodeURIComponent(caption.value)}`, f, (p) => {
-        progress.textContent = `${t('იტვირთება')} ${p}%`;
-        if (!progress.isConnected) job.cancel(); // ფანჯარა დაიხურა
-      });
-      if (!(await job.done)) return;
-      toast(t('ვიდეო გამოქვეყნდა'));
-      if (only) location.hash = '#/nubo/video'; else await load(true);
+      // ფანჯარა იხურება, ატვირთვა ქოვერზე გრძელდება.
+      upJob(f, { label: t('ვიდეო'), go: '#/nubo/video' }).send(`/api/nubo/videos?caption=${encodeURIComponent(caption.value)}`, f).then((data) => {
+        if (!data) return;
+        toast(t('ვიდეო გამოქვეყნდა'));
+        // მხოლოდ მაშინ ვაახლებთ, თუ ისევ ვიდეოებში ხარ; ერთი ვიდეოს გვერდიდან ფიდზე ვბრუნდებით.
+        if (!location.hash.startsWith('#/nubo/video') || document.querySelector('.shade')) return;
+        if (only) location.hash = '#/nubo/video'; else render();
+      }).catch(() => {});
     }]);
   }
 

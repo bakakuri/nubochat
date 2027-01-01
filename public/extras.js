@@ -81,7 +81,7 @@ function uploadFile(url, f, progress) {
       let data = {};
       try { data = JSON.parse(xhr.responseText); } catch { /* ცარიელი პასუხი */ }
       if (xhr.status === 200) resolve(data);
-      else reject(new Error(t(data.error || 'შეცდომა')));
+      else reject(Object.assign(new Error(t(data.error || 'შეცდომა')), { status: xhr.status }));
     };
     xhr.onerror = () => reject(new Error(t('ინტერნეტთან კავშირი არ არის')));
     xhr.onabort = () => resolve(null);

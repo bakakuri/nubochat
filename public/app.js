@@ -936,37 +936,25 @@ async function chatScreen(id, peerId, isGroup) {
     if (!f) return;
     // ანიმაციური და ვერ შემცირებადი სურათი უცვლელი, ფაილად მიდის.
     if (/^image\/(gif|svg)/.test(f.type)) return sendBig(f);
-    pick.disabled = true;
+    const job = upJob(f, { label: t('ფოტო') });
+    let small;
+    try { small = await shrink(f); } catch { job.close(); return sendBig(f); }
     try {
-      let small;
-      try { small = await shrink(f); } catch { pick.disabled = false; return sendBig(f); }
-      const reply = replyQuery();
-      shown((await api(`/api/photos?${toQuery}${reply}`, { method: 'POST', raw: small })).message);
-      stopReply();
-    } catch (e) { toast(e.message); }
-    pick.disabled = false;
+      const data = await job.send(`/api/photos?${toQuery}${replyQuery()}`, small);
+      if (data) { shown(data.message); stopReply(); }
+    } catch { /* შეცდომა ქოვერზე ჩანს */ }
   } });
-  // ვიდეო და ფაილი: პროცენტებით და გაუქმებით.
-  const upName = el('span', {});
-  const upFill = el('i', {});
-  let upload = null;
-  const upBar = el('div', { className: 'upbar', hidden: true }, el('div', {}, upName, el('div', { className: 'track' }, upFill)),
-    el('button', { type: 'button', 'aria-label': t('ატვირთვის გაუქმება'), onclick: () => upload?.cancel() }, icon('close')));
+  // ვიდეო და ფაილი: პროცენტი და გაუქმება ატვირთვის ქოვერზეა.
   async function sendBig(f) {
     if (!f) return;
-    if (upload) return toast(t('დაელოდე, წინა ფაილი ჯერ იტვირთება'));
     if (!f.size) return toast(t('ფაილი ცარიელია'));
-    const progress = (n) => { upName.textContent = `${n}% · ${f.name}`; upFill.style.width = `${n}%`; };
-    progress(0);
-    upBar.hidden = false;
-    upload = uploadFile(`/api/files?${toQuery}&name=${encodeURIComponent(f.name)}${replyQuery()}`, f, progress);
+    const job = upJob(f, { label: f.name });
+    const url = `/api/files?${toQuery}&name=${encodeURIComponent(f.name)}${replyQuery()}`;
     stopReply();
     try {
-      const data = await upload.done;
+      const data = await job.send(url, f);
       if (data) shown(data.message);
-    } catch (e) { toast(e.message); }
-    upload = null;
-    upBar.hidden = true;
+    } catch { /* შეცდომა ქოვერზე ჩანს */ }
   }
   const bigInput = (accept) => {
     const picker = el('input', { type: 'file', hidden: true, onchange: () => { const f = picker.files[0]; picker.value = ''; sendBig(f); } });
@@ -1174,10 +1162,12 @@ async function chatScreen(id, peerId, isGroup) {
       const dur = Math.max(1, Math.round(r.dur));
       const url = r.video ? `/api/files?${toQuery}&name=video-note.${blob.type.includes('mp4') ? 'mp4' : 'webm'}&round=1&dur=${dur}${replyQuery()}`
         : `/api/voice?${toQuery}&dur=${dur}${replyQuery()}`;
-      const { message } = await api(url, { method: 'POST', raw: blob });
-      stopReply();
-      if (!seen.has(message.id)) put(message);
-      toBottom();
+      const data = await upJob(blob, { label: r.video ? t('ვიდეო შეტყობინება') : t('ხმოვანი'), keepError: false }).send(url, blob);
+      if (data) {
+        stopReply();
+        if (!seen.has(data.message.id)) put(data.message);
+        toBottom();
+      }
       closeRecorder();
     } catch (e) {
       r.sending = false;
@@ -1249,7 +1239,7 @@ async function chatScreen(id, peerId, isGroup) {
     el(linked || !isGroup ? 'a' : 'div', { className: 'whois', ...(linked ? { href: `#/groupinfo/${peerId}` } : isGroup ? {} : { href: `#/u/${peerId}` }) }, el('div', {}, title, sub), linked ? icon('next') : null),
     ...(isGroup || info.blocked ? [] : callButtons(info.user)),
     ...(isGroup ? [] : [el('button', { type: 'button', className: 'callmini', 'aria-label': t('მენიუ'), onclick: () => userMenu(info.user, info.blocked, () => render(), muteItem()) }, icon('more'))])),
-  pinBar, scroller, cam, upBar, replyBar, editBar, ...(info.blocked ? [el('div', { className: 'blockbar' }, el('span', {}, t('ეს ადამიანი დაბლოკილი გყავს.')),
+  pinBar, scroller, cam, replyBar, editBar, ...(info.blocked ? [el('div', { className: 'blockbar' }, el('span', {}, t('ეს ადამიანი დაბლოკილი გყავს.')),
     el('button', { type: 'button', onclick: async () => { try { await setBlocked(info.user, false); render(); } catch (e) { toast(e.message); } } }, t('განბლოკვა')))] : [form, recBar]));
 
   const here = (m) => (isGroup ? m.group_id === peerId : !m.group_id && [m.sender, m.recipient].includes(peerId));
@@ -1434,7 +1424,7 @@ window.nuboPushToken = (token) => {
   if (me) api('/api/push-token', { method: 'POST', body: { token, lang, actions: window.NuboNative?.actions?.() || 0 } }).catch(() => {});
 };
 function signedIn(user, code) { me = user; newCode = code || null; connect(); enablePush(); history.replaceState(null, '', '#/'); render(); }
-function signedOut() { me = null; newCode = null; badges = {}; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
+function signedOut() { cancelUploads(); me = null; newCode = null; badges = {}; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
 
 addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => {

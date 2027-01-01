@@ -759,6 +759,7 @@ const DICT = {
   'მეილი არასწორია': ['The email is not valid', 'Неверный адрес эл. почты', 'Die E-Mail ist ungültig'],
   'დაბადების თარიღი არასწორია': ['The date of birth is not valid', 'Неверная дата рождения', 'Das Geburtsdatum ist ungültig'],
   'პარამეტრები': ['Settings', 'Настройки', 'Einstellungen'],
+  'პროფილის ფოტო': ['Profile photo', 'Фото профиля', 'Profilfoto'],
 };
 
 let lang = 'ka';

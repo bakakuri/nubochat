@@ -39,7 +39,7 @@ async function nuboAdmin(body, alive) {
     title.focus();
   }
   function filmMenu(f) {
-    const upload = (what) => async (blob) => { await api(`/api/nubo/films/${what}?id=${f.id}`, { method: 'POST', raw: blob }); await show(); };
+    const upload = (what) => async (blob) => { if (await upJob(blob, { label: f.title }).send(`/api/nubo/films/${what}?id=${f.id}`, blob)) await show(); };
     const picker = pickImage(upload('poster'));
     const widePicker = pickImage(upload('wide'), 1280);
     sheet([

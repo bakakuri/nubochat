@@ -83,26 +83,26 @@ function albumViewer(item, removable, done) {
   document.body.append(shade);
 }
 
+let albumTab = 'photo'; // ატვირთვის დამთავრებისას გვერდი იხატება თავიდან; ჩანართი არ უნდა შეიცვალოს
+// საკუთარ გვერდს ვაახლებთ მხოლოდ თუ ისევ იქ ხარ და ზემოდან არაფერია გახსნილი.
+const refreshMine = () => { if (me && location.hash === '#/profile' && !document.querySelector('.shade')) render(); };
+async function addToAlbum(files, isPhoto) {
+  for (const [i, f] of files.entries()) {
+    const what = t(isPhoto ? 'ფოტო' : 'ვიდეო');
+    const job = upJob(f, { label: files.length > 1 ? `${what} ${i + 1}/${files.length}` : what, go: '#/profile' });
+    let body = f;
+    // ფოტო პატარავდება და შიგ ჩაწერილი მდებარეობა და სხვა მონაცემები იშლება.
+    if (isPhoto) try { body = await shrink(f, 1600); } catch { job.fail(t('ფოტო ვერ დამუშავდა')); continue; }
+    try { if (await job.send('/api/album', body)) refreshMine(); } catch { /* შეცდომა ქოვერზე ჩანს */ }
+  }
+}
+
 function albumSection(data, self, reload) {
-  let kind = 'photo';
+  let kind = albumTab;
   const grid = el('div', { className: 'albumgrid' });
-  const busy = el('p', { className: 'albumbusy', hidden: true, role: 'status' });
-  const upload = async (files, isPhoto) => {
-    if (!files.length) return;
-    busy.hidden = false;
-    for (const [i, f] of files.entries()) {
-      const label = (p) => { busy.textContent = t('იტვირთება {i}/{n} — {p}%', { i: i + 1, n: files.length, p }); };
-      label(0);
-      try {
-        // ფოტო პატარავდება და შიგ ჩაწერილი მდებარეობა და სხვა მონაცემები იშლება.
-        await uploadFile('/api/album', isPhoto ? await shrink(f, 1600) : f, label).done;
-      } catch (e) { toast(e.message); }
-    }
-    busy.hidden = true;
-    reload();
-  };
   const picker = (accept, isPhoto) => {
-    const input = el('input', { type: 'file', accept, multiple: true, hidden: true, onchange: () => { const files = [...input.files]; input.value = ''; upload(files, isPhoto); } });
+    // Android აპი რამდენიმე ფაილის არჩევას ვერ კითხულობს (არჩევანი იკარგება), ამიტომ იქ სათითაოდ.
+    const input = el('input', { type: 'file', accept, multiple: !inApp(), hidden: true, onchange: () => { const files = [...input.files]; input.value = ''; addToAlbum(files, isPhoto); } });
     return input;
   };
   const photos = picker('image/*', true);
@@ -111,7 +111,7 @@ function albumSection(data, self, reload) {
   function paint() {
     const count = (k) => data.album.filter((x) => x.kind === k).length;
     tabs.replaceChildren(...[['photo', 'ფოტოები'], ['video', 'ვიდეოები']].map(([k, label]) =>
-      el('button', { type: 'button', className: k === kind ? 'on' : '', 'aria-pressed': String(k === kind), onclick: () => { kind = k; paint(); } }, `${t(label)} · ${count(k)}`)));
+      el('button', { type: 'button', className: k === kind ? 'on' : '', 'aria-pressed': String(k === kind), onclick: () => { kind = albumTab = k; paint(); } }, `${t(label)} · ${count(k)}`)));
     const items = data.album.filter((x) => x.kind === kind);
     const add = self ? el('button', { type: 'button', className: 'albumadd', 'aria-label': kind === 'photo' ? t('ფოტოს დამატება') : t('ვიდეოს დამატება'), onclick: () => (kind === 'photo' ? photos : videos).click() }, icon('plus')) : null;
     grid.replaceChildren(...(add ? [add] : []), ...items.map((item) => el('button', { type: 'button', className: `shot ${item.kind}`, 'aria-label': item.kind === 'video' ? t('ვიდეო') : t('ფოტო'),
@@ -121,7 +121,7 @@ function albumSection(data, self, reload) {
     if (!items.length && !self) grid.replaceChildren(el('p', { className: 'albumempty' }, t('აქ ჯერ არაფერია.')));
   }
   paint();
-  return el('div', { className: 'album' }, tabs, busy, grid, photos, videos);
+  return el('div', { className: 'album' }, tabs, grid, photos, videos);
 }
 
 function profileInfo(p) {
@@ -155,7 +155,7 @@ async function userScreen(id, userId) {
   const file = self ? avatarPicker() : null;
   function changePhoto() {
     if (!me.avatar) return file.click();
-    sheet([[t('ფოტოს შეცვლა'), () => file.click()], [t('ფოტოს წაშლა'), () => setAvatar({ url: '/api/avatar/remove' }), true]]);
+    sheet([[t('ფოტოს შეცვლა'), () => file.click()], [t('ფოტოს წაშლა'), removeAvatar, true]]);
   }
 
   const actions = self ? el('div', { className: 'myacts' },
@@ -185,9 +185,9 @@ async function userScreen(id, userId) {
 }
 
 // ---- პროფილის ფოტო ----
-async function setAvatar({ url, raw }) {
+async function removeAvatar() {
   try {
-    me = { ...me, ...(await api(url, { method: 'POST', raw })).user };
+    me = { ...me, ...(await api('/api/avatar/remove', { method: 'POST' })).user };
     render();
   } catch (e) { toast(e.message); }
 }
@@ -196,8 +196,13 @@ function avatarPicker() {
     const f = file.files[0];
     file.value = '';
     if (!f) return;
-    try { await setAvatar({ url: '/api/avatar', raw: await shrink(f, 512) }); }
-    catch (e) { toast(e.message); }
+    const job = upJob(f, { label: t('პროფილის ფოტო'), go: '#/profile' });
+    let body;
+    try { body = await shrink(f, 512); } catch { return job.fail(t('ფოტო ვერ დამუშავდა')); }
+    try {
+      const data = await job.send('/api/avatar', body);
+      if (data && me) { me = { ...me, ...data.user }; refreshMine(); }
+    } catch { /* შეცდომა ქოვერზე ჩანს */ }
   } });
   return file;
 }
@@ -209,6 +214,7 @@ function closedSwitch(on) {
     toast(closed ? t('პროფილი დაიხურა') : t('პროფილი გაიხსნა'));
   });
 }
+
 async function anketaScreen(id) {
   const { profile } = await api(`/api/profile?id=${me.id}`);
   if (id !== renderId) return;

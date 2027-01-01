@@ -46,8 +46,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
-    private static final String HOST = "nubochat.online";
-    private static final String HOME = "https://" + HOST + "/";
+    static final String HOST = "nubochat.online";
+    static final String HOME = "https://" + HOST + "/";
     private static final int PICK_FILE = 1;
     private static final int ASK_NOTIFICATIONS = 2;
     private static final int ASK_MEDIA = 3;
@@ -253,6 +253,17 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA}, ASK_NOTIFICATIONS);
                 return;
             }
+        } else if ("location".equals(which)) {
+            // ჯერ ჩვეულებრივი ნებართვა, მერე „ყოველთვის დაშვება“ (Android ცალკე ითხოვს).
+            if (!hasLocation()) {
+                requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_NOTIFICATIONS);
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 29 && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+                requestPermissions(new String[] {Manifest.permission.ACCESS_BACKGROUND_LOCATION}, ASK_NOTIFICATIONS);
+                return;
+            }
         } else if ("notify".equals(which)) {
             if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)
                     && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
@@ -337,6 +348,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void stopRing(String id) {
             if (NuboCall.validId(id)) NuboCall.stop(MainActivity.this, id);
+        }
+
+        // მდებარეობის გაზიარება ჩაირთო ან გამოირთო: დახურულ აპზე 30 წუთში ერთხელ განახლება.
+        @JavascriptInterface
+        public void sharing(String until) {
+            long value;
+            try {
+                value = Long.parseLong(until);
+            } catch (NumberFormatException e) {
+                return;
+            }
+            LocationShareJob.set(getApplicationContext(), value);
+        }
+
+        @JavascriptInterface
+        public boolean backgroundLocation() {
+            return LocationShareJob.allowed(MainActivity.this);
         }
 
         // „შეტყობინებების შემოწმება“: რა არის ჩართული ტელეფონში.

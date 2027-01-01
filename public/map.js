@@ -1,6 +1,7 @@
 'use strict';
-// ---- რუკა: მდებარეობის გაზიარება არჩეულ ადამიანებთან ----
+// ---- რუკა: მდებარეობის გაზიარება არჩეულებთან, მეგობრებთან ან ყველასთან ----
 const SHARE_KEY = 'nubo-sharing'; // მხოლოდ ის მოწყობილობა აგზავნის, საიდანაც ჩაირთო
+const FOREVER = 4102444800000; // „უვადო“
 let watcher = null;
 
 const geo = () => new Promise((resolve, reject) => {
@@ -9,21 +10,25 @@ const geo = () => new Promise((resolve, reject) => {
   navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }), fail, { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
 });
 
+// Android აპს ვეუბნებით, რომ დახურულ მდგომარეობაში 30 წუთში ერთხელ თვითონ გააგზავნოს.
+const tellApp = (until) => { try { window.NuboNative?.sharing?.(String(until || 0)); } catch { /* ძველი აპი */ } };
 const shareStore = {
   get: () => { try { return Number(localStorage.getItem(SHARE_KEY)) || 0; } catch { return 0; } },
-  set: (until) => { try { until ? localStorage.setItem(SHARE_KEY, until) : localStorage.removeItem(SHARE_KEY); } catch { /* კერძო რეჟიმი */ } },
+  set: (until) => { tellApp(until); try { until ? localStorage.setItem(SHARE_KEY, until) : localStorage.removeItem(SHARE_KEY); } catch { /* კერძო რეჟიმი */ } },
 };
 function stopWatching() {
   if (!watcher) return;
   navigator.geolocation.clearWatch(watcher.id);
   clearTimeout(watcher.timer);
   clearTimeout(watcher.next);
+  clearInterval(watcher.beat);
   watcher = null;
 }
-// სანამ აპი ღიაა, ახალი წერტილი იგზავნება არაუმეტეს 15 წამში ერთხელ; ბოლო წერტილი არ იკარგება.
+// სანამ აპი ღიაა: მოძრაობისას 15 წამში ერთხელ, გაჩერებულზეც წუთში ერთხელ.
 function watchPosition(until) {
   stopWatching();
   if (!navigator.geolocation || until <= Date.now()) return shareStore.set(0);
+  tellApp(until);
   const w = { sent: 0, point: null, next: 0 };
   const flush = async () => {
     w.next = 0;
@@ -34,17 +39,24 @@ function watchPosition(until) {
       if (!sharing && watcher === w) { stopWatching(); shareStore.set(0); }
     } catch { /* შემდეგ წერტილზე ისევ ვცდით */ }
   };
-  w.id = navigator.geolocation.watchPosition((p) => {
-    w.point = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+  const take = (point) => {
+    w.point = point;
     if (!w.next) w.next = setTimeout(flush, Math.max(0, w.sent + 15000 - Date.now()));
-  }, () => {}, { enableHighAccuracy: true, maximumAge: 10000 });
-  w.timer = setTimeout(() => { stopWatching(); shareStore.set(0); view.refresh?.()?.catch(() => {}); }, until - Date.now());
+  };
+  w.id = navigator.geolocation.watchPosition((p) => take({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
+    // GPS გამოირთო ან ნებართვა წაერთვა: ძველ წერტილს „ახალად“ აღარ ვაგზავნით.
+    (e) => { if (e.code !== 3) w.point = null; }, { enableHighAccuracy: true, maximumAge: 10000 });
+  // გაუნძრევლადაც წუთში ერთხელ: მოძრაობას watchPosition თვითონ გვატყობინებს.
+  w.beat = setInterval(() => { if (w.point && Date.now() - w.sent >= 55000) take(w.point); }, 60000);
+  // ძალიან შორი ვადა setTimeout-ში არ ეტევა (და „უვადოს“ არც სჭირდება).
+  if (until - Date.now() < 2 ** 31) w.timer = setTimeout(() => { stopWatching(); shareStore.set(0); view.refresh?.()?.catch(() => {}); }, until - Date.now());
   watcher = w;
 }
 // გვერდის თავიდან გახსნისას გაზიარება გრძელდება.
 function resumeSharing() {
   const until = shareStore.get();
   if (until > Date.now() && !watcher) watchPosition(until);
+  else if (until && until <= Date.now()) shareStore.set(0);
 }
 
 // ---- რუკა (ხატავს citymap.js) ----
@@ -142,8 +154,13 @@ async function mapScreen(id) {
   }
 
   function paint() {
-    title.textContent = data.mine ? t('მდებარეობას უზიარებ: {n}', { n: data.mine.viewers.length }) : t('შენი მდებარეობა დამალულია');
-    sub.textContent = data.mine ? `${data.mine.viewers.map((u) => u.name).join(', ')} · ${t('{time}-მდე', { time: time(data.mine.until) })}` : t('ჩართავ მხოლოდ მაშინ, როცა გინდა');
+    const mine = data.mine;
+    const who = !mine ? '' : mine.mode === 'all' ? t('ყველა') : mine.mode === 'friends' ? t('ყველა მეგობარი') : mine.viewers.map((u) => u.name).join(', ');
+    title.textContent = !mine ? t('შენი მდებარეობა დამალულია')
+      : mine.mode === 'all' ? t('მდებარეობას უზიარებ ყველას')
+        : mine.mode === 'friends' ? t('მდებარეობას უზიარებ მეგობრებს')
+          : t('მდებარეობას უზიარებ: {n}', { n: mine.viewers.length });
+    sub.textContent = mine ? `${who} · ${mine.until >= FOREVER ? t('უვადოდ, სანამ არ გამორთავ') : t('{time}-მდე', { time: time(mine.until) })}` : t('ჩართავ მხოლოდ მაშინ, როცა გინდა');
     toggle.setAttribute('aria-checked', String(!!data.mine));
 
     const people = sorted();
@@ -160,7 +177,11 @@ async function mapScreen(id) {
     if (here) pins.push({ lat: here.lat, lon: here.lon, node: el('span', { className: 'me-dot', role: 'img', 'aria-label': t('ჩემი ადგილი') }, el('span', { className: 'drop' }, avatar(me))) });
     map.setPins(pins);
 
-    strip.replaceChildren(...people.map((p) => el('button', { type: 'button', onclick: () => show(p) }, avatar(p), el('span', {}, el('b', {}, p.name), el('small', {}, about(p))))));
+    // გვერდითი სქროლი: ვინც გიზიარებს (შეხებით რუკაზე მიდიხარ) და ვისაც შენ უზიარებ.
+    const sharing = new Set(people.map((p) => p.id));
+    strip.replaceChildren(...people.map((p) => el('button', { type: 'button', onclick: () => show(p) }, avatar(p), el('span', {}, el('b', {}, p.name), el('small', {}, about(p))))),
+      ...(data.mine?.viewers || []).filter((u) => !sharing.has(u.id)).map((u) => el('button', { type: 'button', className: 'watcher', onclick: () => { location.hash = `#/chat/${u.id}`; } },
+        avatar(u), el('span', {}, el('b', {}, u.name), el('small', {}, t('ხედავს, სად ხარ'))))));
     if (here) {
       for (const p of people) {
         if (metres(p) > 500) nearTold.delete(p.id);
@@ -241,43 +262,86 @@ async function mapScreen(id) {
   async function openShare() {
     let chats;
     try { ({ chats } = await api('/api/chats')); } catch (e) { return toast(e.message); }
-    const people = chats.filter((c) => !c.grp);
-    const picked = new Set();
+    const known = chats.filter((c) => !c.grp);
+    const picked = new Map();
+    let mode = 'picked';
     let minutes = 60;
-    const rows = people.map((u) => {
-      const row = el('button', { type: 'button', className: 'person', 'aria-pressed': 'false', onclick: () => {
-        picked.has(u.id) ? picked.delete(u.id) : picked.add(u.id);
-        row.setAttribute('aria-pressed', String(picked.has(u.id)));
-        submit.disabled = !picked.size;
-      } }, avatar(u), el('b', {}, u.name), el('span', { className: 'check' }, icon('check')));
-      return row;
-    });
-    const times = [[15, '15 წუთი'], [60, '1 საათი'], [480, '8 საათი']].map(([value, label]) => el('button', { type: 'button', 'aria-pressed': String(value === minutes), onclick: (e) => {
+    let typed = 0;
+    let shown = known;
+    const list = el('div', { className: 'picklist' });
+    const submit = el('button', { type: 'button', className: 'gradient', disabled: true }, t('გაზიარება'));
+    const groups = [['all', 'target', 'ყველა'], ['friends', 'users', 'მეგობრები']].map(([value, mark, label]) =>
+      el('button', { type: 'button', 'data-mode': value, 'aria-pressed': 'false', onclick: () => { mode = mode === value ? 'picked' : value; picked.clear(); paintPick(); } },
+        icon(mark), el('span', {}, value === 'friends' ? `${t(label)} · ${data.friends || 0}` : t(label))));
+    function paintPick() {
+      groups.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+      // არჩეულები ყოველთვის თავში ჩანს, ძებნის შეცვლისასაც.
+      const rows = [...picked.values(), ...shown.filter((u) => !picked.has(u.id))];
+      list.replaceChildren(...(rows.length ? rows.map((u) => el('button', { type: 'button', className: 'person', 'aria-pressed': String(picked.has(u.id)), onclick: () => {
+        mode = 'picked';
+        picked.has(u.id) ? picked.delete(u.id) : picked.set(u.id, u);
+        paintPick();
+      } }, avatar(u), el('b', {}, u.name), el('span', { className: 'check' }, icon('check'))))
+        : [el('p', { className: 'hint' }, search.value.trim() ? t('ვერავინ მოიძებნა') : t('ძებნაში ჩაწერე სახელი ან მომხმარებლის სახელი'))]));
+      submit.disabled = mode === 'picked' && !picked.size;
+    }
+    const search = el('input', { type: 'search', className: 'field', placeholder: t('მოძებნე მომხმარებელი'), 'aria-label': t('მოძებნე მომხმარებელი'), autocomplete: 'off', oninput: () => {
+      const term = search.value.trim().toLowerCase().replace(/^@/, '');
+      const n = ++typed;
+      const local = known.filter((u) => `${u.name} ${u.username}`.toLowerCase().includes(term));
+      shown = local;
+      paintPick();
+      if (term.length < 2) return;
+      // ღია პროფილები სახელითაც იძებნება, დახურულები — მხოლოდ მომხმარებლის სახელით.
+      setTimeout(async () => {
+        if (n !== typed) return;
+        const [a, b] = await Promise.all([api(`/api/people?q=${encodeURIComponent(term)}`).catch(() => ({})), api(`/api/users?q=${encodeURIComponent(term)}`).catch(() => ({}))]);
+        if (n !== typed) return;
+        const found = new Map([...local, ...(b.users || []), ...(a.people || [])].map((u) => [u.id, u]));
+        found.delete(me.id);
+        shown = [...found.values()].slice(0, 30);
+        paintPick();
+      }, 300);
+    } });
+    const times = [[15, '15 წუთი'], [60, '1 საათი'], [480, '8 საათი'], [0, 'უვადო']].map(([value, label]) => el('button', { type: 'button', 'aria-pressed': String(value === minutes), onclick: (e) => {
       minutes = value;
       times.forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
     } }, t(label)));
-    const submit = el('button', { type: 'button', className: 'gradient', disabled: true, onclick: async () => {
+    const start = async () => {
       submit.disabled = true;
       try {
         const point = await geo();
-        const { until } = await api('/api/location/share', { method: 'POST', body: { to: [...picked], minutes, ...point } });
+        const { until } = await api('/api/location/share', { method: 'POST', body: { audience: mode, to: [...picked.keys()], minutes, ...point } });
         shareStore.set(until);
         watchPosition(until);
         here = point;
         shade.remove();
         await load();
         goHome();
+        askBackground();
       } catch (e) { toast(e.message); submit.disabled = false; }
-    } }, t('გაზიარება'));
+    };
+    // „ყველაზე“ ერთხელ კიდევ ვეკითხებით: უცნობებიც დაინახავენ ზუსტ ადგილს.
+    submit.onclick = () => (mode === 'all'
+      ? sheet([[t('კი, ყველამ დაინახოს'), start, true]], t('Nubo-ს ყველა მომხმარებელი, უცნობებიც, დაინახავს ზუსტად სად ხარ.'))
+      : start());
     const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) shade.remove(); } },
-      el('div', { className: 'sheet glass' }, illo('map', 'small center'),
-        el('p', { className: 'ask' }, people.length ? t('ვინ დაინახოს, სად ხარ?') : t('ჯერ ვინმეს მიწერე — გაზიარება მიმოწერის შემდეგ შეიძლება.')),
-        el('div', { className: 'picklist' }, ...rows),
-        people.length ? el('div', { className: 'kinds' }, ...times) : null,
-        people.length ? el('p', { className: 'hint' }, t('წერტილი ახლდება, სანამ Nubo ღიაა.')) : null,
-        people.length ? submit : null,
+      el('div', { className: 'sheet glass tall sharesheet' },
+        el('p', { className: 'ask' }, t('ვინ დაინახოს, სად ხარ?')),
+        el('div', { className: 'audience' }, ...groups),
+        search, list,
+        el('div', { className: 'kinds' }, ...times),
+        el('p', { className: 'hint' }, window.NuboNative?.sharing ? t('ღია აპში წერტილი ყოველ წუთს ახლდება, დახურულში — დაახლოებით 30 წუთში ერთხელ.') : t('წერტილი ყოველ წუთს ახლდება, სანამ Nubo ღიაა.')),
+        submit,
         el('button', { type: 'button', onclick: () => shade.remove() }, t('გაუქმება'))));
+    paintPick();
     document.body.append(shade);
+  }
+  // დახურულ აპზე განახლებას Android-ის ცალკე ნებართვა სჭირდება.
+  function askBackground() {
+    if (!window.NuboNative?.sharing || window.NuboNative.backgroundLocation?.()) return;
+    sheet([[t('ნებართვის მიცემა'), () => window.NuboNative.openSettings('location')]],
+      t('რომ დახურულ აპშიც განახლდეს, მდებარეობაზე აირჩიე „ყოველთვის დაშვება“.'));
   }
 
   const resize = () => { map.draw(); map.refresh(); };

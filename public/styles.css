@@ -690,6 +690,7 @@ html.dark .bubble.me .poll button.on{border-color:#fff}
 .whostrip{position:absolute;z-index:1;left:0;right:0;bottom:112px;display:flex;gap:8px;overflow-x:auto;padding:4px 12px;scrollbar-width:none}
 .whostrip::-webkit-scrollbar{display:none}
 .whostrip[hidden],.whostrip:empty{display:none}
+.whostrip button.watcher{opacity:.86}
 .whostrip button{display:flex;flex:none;align-items:center;gap:8px;padding:4px 14px 4px 4px;border-radius:26px;background:rgba(255,255,255,.95);border:1px solid #fff;box-shadow:0 8px 18px rgba(70,35,10,.22);text-align:left;line-height:1.25}
 .whostrip .av{width:38px;height:38px;border-radius:50%;font-size:15px}
 .whostrip span{display:block}
@@ -1193,3 +1194,12 @@ html.dark .myacts :is(.gear,.qrgo){background:rgba(32,32,52,.95);border-color:rg
 html.dark .cover{background:#23233A}
 html.dark .cover small{color:#ECECF8}
 html.dark .cover.failed small{color:#FF8A99}
+
+/* ---- მდებარეობის გაზიარების ფანჯარა ---- */
+.sharesheet .audience{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:10px}
+.sheet.sharesheet .audience button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;border-radius:20px;background:#F1EFFF;color:#45436A;box-shadow:none}
+.sheet.sharesheet .audience button[aria-pressed=true]{background:linear-gradient(135deg,#6D4AFF,#0B7FA8);color:#fff}
+.sharesheet .audience svg{width:22px;height:22px;flex:none}
+.sharesheet .field{width:100%;margin-bottom:8px}
+.sheet.sharesheet .picklist{max-height:30vh;min-height:70px}
+html.dark .sheet.sharesheet .audience button[aria-pressed=false]{background:#2E2C55;color:#C5BBFF}

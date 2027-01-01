@@ -39,7 +39,7 @@ async function sendSos(done) {
   try { point = await Promise.race([geo(), new Promise((resolve) => setTimeout(resolve, 8000, null))]); } catch { point = null; }
   try {
     const { sent, until } = await api('/api/sos', { method: 'POST', body: { lang, ...(point || {}) } });
-    if (until) { shareStore.set(until); watchPosition(until); }
+    if (until) { const end = Math.max(until, shareStore.get()); shareStore.set(end); watchPosition(end); }
     toast(t('SOS გაიგზავნა: {n}', { n: sent }));
     done?.(point);
   } catch (e) { toast(e.message); }

@@ -28,13 +28,18 @@ async function scrubPlace(file) {
   } finally { await fd.close(); }
 }
 
-module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, photos: DIR, imageType, removeFile, sendFile }) => {
+module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, data, photos: DIR, imageType, sendFile }) => {
   db.exec(`CREATE TABLE IF NOT EXISTS profiles(user_id INTEGER PRIMARY KEY, phone TEXT, email TEXT, birth TEXT, bio TEXT, lat REAL, lon REAL);
     CREATE TABLE IF NOT EXISTS album(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, file TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS album_user ON album(user_id, id);
     CREATE INDEX IF NOT EXISTS album_file ON album(file)`);
   if (!q('PRAGMA table_info(users)').all().some((c) => c.name === 'closed')) db.exec('ALTER TABLE users ADD COLUMN closed INTEGER');
-  for (const f of fs.readdirSync(DIR)) if (f.endsWith('.part')) fs.rmSync(path.join(DIR, f), { force: true });
+  // ფოტოები სარეზერვო ასლში შედის, ვიდეოები — არა (დისკს მალე გაავსებდა), ამიტომ ცალკე საქაღალდეშია.
+  const VIDEOS = path.join(data, 'album');
+  fs.mkdirSync(VIDEOS, { recursive: true });
+  for (const f of fs.readdirSync(VIDEOS)) if (f.endsWith('.part')) fs.rmSync(path.join(VIDEOS, f), { force: true });
+  const where = (file) => path.join(/\.(mp4|webm)$/.test(file) ? VIDEOS : DIR, file);
+  const drop = (file) => fs.rm(where(file), { force: true }, () => {});
 
   const row = (id) => q('SELECT lat, lon, phone, email, birth, bio FROM profiles WHERE user_id = ?').get(id);
   const ensure = (id) => q('INSERT OR IGNORE INTO profiles(user_id) VALUES(?)').run(id);
@@ -107,7 +112,7 @@ module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, photos: 
   async function upload(req, me) {
     limit(`album:${me.id}`, 60, 600000);
     if (q('SELECT COUNT(*) AS n FROM album WHERE user_id = ?').get(me.id).n >= ALBUM_MAX) throw new Fail(400, 'ალბომი სავსეა');
-    const temp = path.join(DIR, `${crypto.randomBytes(16).toString('hex')}.part`);
+    const temp = path.join(VIDEOS, `${crypto.randomBytes(16).toString('hex')}.part`);
     const { size, head } = await extras.receive(req, temp);
     let ext = imageType(head);
     if (!ext && head.subarray(4, 8).toString() === 'ftyp') ext = 'mp4';
@@ -119,13 +124,14 @@ module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, photos: 
     }
     const file = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
     if (!photo) await scrubPlace(temp);
-    fs.renameSync(temp, path.join(DIR, file));
+    if (photo) { fs.copyFileSync(temp, where(file)); fs.rmSync(temp, { force: true }); }
+    else fs.renameSync(temp, where(file));
     const r = q('INSERT INTO album(user_id, file, kind, created) VALUES(?,?,?,?)').run(me.id, file, photo ? 'photo' : 'video', Date.now());
     return { id: Number(r.lastInsertRowid), file, kind: photo ? 'photo' : 'video' };
   }
 
   function forget(userId) {
-    for (const { file } of q('SELECT file FROM album WHERE user_id = ?').all(userId)) removeFile(file);
+    for (const { file } of q('SELECT file FROM album WHERE user_id = ?').all(userId)) drop(file);
     q('DELETE FROM album WHERE user_id = ?').run(userId);
     q('DELETE FROM profiles WHERE user_id = ?').run(userId);
     q('UPDATE users SET closed = NULL WHERE id = ?').run(userId);
@@ -169,7 +175,7 @@ module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, photos: 
       const item = q('SELECT id, user_id, file FROM album WHERE id = ?').get(Number(b.id) || 0);
       if (!item || (item.user_id !== me.id && !me.admin)) throw new Fail(404, 'ვერ მოიძებნა');
       q('DELETE FROM album WHERE id = ?').run(item.id);
-      removeFile(item.file);
+      drop(item.file);
       return send(res, 200, {});
     }
     const media = req.method === 'GET' && /^\/api\/album\/([a-f0-9]{32}\.(jpg|png|mp4|webm))$/.exec(url.pathname);
@@ -178,7 +184,7 @@ module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, photos: 
       if (!item || !may(me, item.user_id)) throw new Fail(404, 'ვერ მოიძებნა');
       const types = { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4', webm: 'video/webm' };
       // დახურვის შემდეგ ძველი ასლი ბრაუზერში დიდხანს არ უნდა დარჩეს.
-      return sendFile(req, res, path.join(DIR, media[1]), { 'Content-Type': types[media[2]], 'Cache-Control': 'private, max-age=600', 'Content-Security-Policy': "sandbox; default-src 'none'" });
+      return sendFile(req, res, where(media[1]), { 'Content-Type': types[media[2]], 'Cache-Control': 'private, max-age=600', 'Content-Security-Policy': "sandbox; default-src 'none'" });
     }
     return false;
   }

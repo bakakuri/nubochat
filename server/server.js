@@ -838,7 +838,7 @@ const nubo = nuboModule({ db, q, Fail, limit, push, send, readJson, data: DATA, 
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
   onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); people.forget(userId); } });
 
-const people = peopleModule({ db, q, Fail, limit, send, readJson, safety, extras, photos: PHOTOS, imageType, removeFile, sendFile });
+const people = peopleModule({ db, q, Fail, limit, send, readJson, safety, extras, data: DATA, photos: PHOTOS, imageType, sendFile });
 const search = searchModule({ q, Fail, limit, send, chatList, spaces, nubo });
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
   erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });

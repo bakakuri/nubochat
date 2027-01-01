@@ -2,6 +2,7 @@ package online.nubochat.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
 import android.app.DownloadManager;
 import android.app.KeyguardManager;
 import android.app.NotificationChannel;
@@ -175,7 +176,10 @@ public class MainActivity extends Activity {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
                 try {
-                    startActivityForResult(params.createIntent(), PICK_FILE);
+                    Intent pick = params.createIntent();
+                    // რამდენიმე ფაილის არჩევა (მაგ. სიმღერების ატვირთვა).
+                    if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(pick, PICK_FILE);
                 } catch (ActivityNotFoundException e) {
                     fileCallback = null;
                     return false;
@@ -518,7 +522,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         if (request != PICK_FILE || fileCallback == null) return;
-        fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        Uri[] chosen = WebChromeClient.FileChooserParams.parseResult(result, data);
+        ClipData many = result == RESULT_OK && data != null ? data.getClipData() : null;
+        if (many != null && many.getItemCount() > 0) {
+            chosen = new Uri[many.getItemCount()];
+            for (int i = 0; i < chosen.length; i++) chosen[i] = many.getItemAt(i).getUri();
+        }
+        fileCallback.onReceiveValue(chosen);
         fileCallback = null;
     }
 

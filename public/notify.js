@@ -48,10 +48,11 @@ async function notifyScreen(id) {
       /xiaomi|redmi|poco/.test(maker) ? line(null, '„სხვა ნებართვები“: დაბლოკილ ეკრანზე ჩვენება', open('miui')) : null,
       line(phone.fullscreen, 'ზარი მთელ ეკრანზე', open('fullscreen')),
       line(phone.media, 'მიკროფონი და კამერა', open('media')),
-      line(server.configured && server.registered && server.level >= 2, 'სერვერი ამ ტელეფონს იცნობს', () => { enablePush(); setTimeout(() => paint().catch(() => {}), 2000); }));
+      line((server.configured || phone.direct) && server.registered && server.level >= 2, 'სერვერი ამ ტელეფონს იცნობს', async () => { enablePush(); if (phoneStatus()?.error) await useDirect(); setTimeout(() => paint().catch(() => {}), 2000); }));
     list.hidden = false;
     const problem = !server.configured ? t('სერვერზე შეტყობინებები გამორთულია.') : phone.error || server.error;
-    if (problem) note.textContent = `${t('შეცდომა')}: ${problem}`;
+    if (phone.direct && server.registered) note.textContent = t('Google-თან კავშირი არ არის, ამიტომ შეტყობინებები Nubo-დან პირდაპირ მოდის. ჩართე ავტოგაშვებაც.');
+    else if (problem) note.textContent = `${t('შეცდომა')}: ${problem}`;
     tests.replaceChildren(
       el('button', { type: 'button', className: 'primary pill', onclick: test(false) }, t('სატესტო შეტყობინება')),
       el('button', { type: 'button', className: 'primary pill', onclick: test(true) }, t('სატესტო ზარი')));

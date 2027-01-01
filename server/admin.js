@@ -65,7 +65,7 @@ async function checkPush() {
   const target = arg ? user().id : null;
   const people = q(`SELECT id, username, admin FROM users WHERE deleted IS NULL AND (?1 IS NULL OR id = ?1) ORDER BY admin IS NULL, id DESC LIMIT 20`).all(target);
   for (const u of people) {
-    const phones = q(`SELECT p.token, p.actions, p.created, s.expires FROM push_tokens p LEFT JOIN sessions s ON s.token = p.session
+    const phones = q(`SELECT p.token, p.actions, p.created, p.seen, s.expires FROM push_tokens p LEFT JOIN sessions s ON s.token = p.session
       WHERE p.user_id = ? ORDER BY p.created DESC`).all(u.id);
     const report = q('SELECT data, at FROM push_reports WHERE user_id = ?').get(u.id);
     console.log(`\n@${u.username}${u.admin ? ' (ადმინი)' : ''}`);
@@ -75,7 +75,7 @@ async function checkPush() {
       console.log(`  აპი: ${app >= 2 ? 'ახალი' : 'ძველი APK — ახალი დააყენე'} · ${date(report.at)} UTC`);
       if (status) {
         const mark = (v) => (v ? 'კი' : 'არა');
-        console.log(`  ნებართვა: ${mark(status.notify && status.messages)} · ზარის არხი: ${mark(status.calls)} · ბატარეა თავისუფალია: ${mark(status.battery)} · ტელეფონი: ${clean(status.maker)}`);
+        console.log(`  ნებართვა: ${mark(status.notify && status.messages)} · პირდაპირი კავშირი: ${mark(status.direct)} · ზარის არხი: ${mark(status.calls)} · ბატარეა თავისუფალია: ${mark(status.battery)} · ტელეფონი: ${clean(status.maker)}`);
         if (status.error) console.log(`  ტოკენის შეცდომა: ${clean(status.error)}`);
       }
     }
@@ -83,6 +83,9 @@ async function checkPush() {
     for (const p of phones) {
       let line = `  ტელეფონი (${p.actions >= 2 ? 'ახალი აპი' : 'ძველი აპი'}, ${date(p.created)} UTC)`;
       if (!p.expires || p.expires < Date.now()) line += ' — სესია გასულია';
+      else if (p.token.startsWith('direct:')) {
+        line += ` — პირდაპირი კავშირი (Google-ის გარეშე), ${p.seen ? `ბოლოს დაკავშირებული ${date(p.seen)} UTC` : 'ჯერ არ დაკავშირებულა'}. სატესტო აპიდან გააგზავნე.`;
+      }
       else if (config && (target || u.admin)) {
         const note = { title: 'Nubo', body: 'სატესტო შეტყობინება', chat: String(u.id) };
         const dead = await push.send([p.token], p.actions

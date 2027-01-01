@@ -1428,15 +1428,27 @@ let pushTries = 0;
 function retryPush() {
   const phone = phoneStatus();
   if (!me || !phone?.error || !phone.notify) { pushTries = 0; return; }
+  useDirect();
   if (pushTries >= 6) return;
   pushRetry = setTimeout(enablePush, 15000 * 2 ** pushTries++);
 }
+// Google-თან კავშირი არ არის: აპი სერვერს პირდაპირ უკავშირდება (ახალი APK).
+async function useDirect() {
+  if (!window.NuboNative?.direct) return;
+  try {
+    await api('/api/push/direct', { method: 'POST', body: { lang } });
+    window.NuboNative.direct(true);
+  } catch { /* შემდეგ ცდაზე */ }
+}
+window.nuboPushFailed = () => { if (me && phoneStatus()?.notify) useDirect(); };
 window.nuboPushToken = (token) => {
+  window.NuboNative?.direct?.(false);
+  clearTimeout(pushRetry); // მისამართი უკვე გვაქვს
   // actions: აპს შეუძლია ღილაკებიანი შეტყობინების აწყობა.
   if (me) api('/api/push-token', { method: 'POST', body: { token, lang, actions: window.NuboNative?.actions?.() || 0 } }).catch(() => {});
 };
 function signedIn(user, code) { me = user; newCode = code || null; connect(); enablePush(); history.replaceState(null, '', '#/'); render(); }
-function signedOut() { cancelUploads(); me = null; newCode = null; badges = {}; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
+function signedOut() { window.NuboNative?.direct?.(false); cancelUploads(); me = null; newCode = null; badges = {}; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
 
 addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => {

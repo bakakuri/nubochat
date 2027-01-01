@@ -184,6 +184,7 @@ public class MainActivity extends Activity {
         });
 
         web.addJavascriptInterface(new Bridge(), "NuboNative");
+        if (DirectService.on(this)) DirectService.start(this); // ტელეფონმა თუ გათიშა, ისევ ჩაირთოს
 
         String chat = chatFrom(getIntent());
         if (chat != null) web.loadUrl(HOME + chat);
@@ -231,7 +232,10 @@ public class MainActivity extends Activity {
                     tokenError = null;
                     web.evaluateJavascript("window.nuboPushToken && window.nuboPushToken(" + JSONObject.quote(token) + ")", null);
                 })
-                .addOnFailureListener(e -> tokenError = String.valueOf(e.getMessage()));
+                .addOnFailureListener(e -> {
+                    tokenError = String.valueOf(e.getMessage());
+                    web.evaluateJavascript("window.nuboPushFailed && window.nuboPushFailed()", null);
+                });
     }
 
     private boolean granted(String permission) {
@@ -381,6 +385,7 @@ public class MainActivity extends Activity {
                         .put("media", granted(Manifest.permission.RECORD_AUDIO) && granted(Manifest.permission.CAMERA))
                         .put("maker", Build.MANUFACTURER)
                         .put("error", tokenError == null ? JSONObject.NULL : tokenError)
+                        .put("direct", DirectService.on(MainActivity.this))
                         .toString();
             } catch (JSONException e) {
                 return "{}";
@@ -396,6 +401,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void read(String chat) {
             if (NuboMessaging.validChat(chat)) NuboMessaging.cancel(MainActivity.this, chat);
+        }
+
+        // Google-თან კავშირი თუ არ არის, სერვერთან პირდაპირი კავშირი.
+        @JavascriptInterface
+        public void direct(boolean on) {
+            runOnUiThread(() -> DirectService.set(MainActivity.this, on));
         }
 
         @JavascriptInterface

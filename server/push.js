@@ -6,6 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const direct = require('./direct');
 
 const DIR = process.env.SECRETS_DIR || path.join(__dirname, '..', 'secrets');
 const FCM = process.env.FCM_URL || 'https://fcm.googleapis.com';
@@ -57,7 +58,10 @@ async function accessToken(service) {
 // app: ახალ აპს მხოლოდ data მიდის და შეტყობინებას თვითონ აწყობს (ღილაკებით, ზარის ეკრანით).
 // ttl: რამდენ ხანს სცადოს Google-მა მიტანა (ზარი გვიან აღარ უნდა რეკავდეს).
 let failure = null; // ბოლო შეცდომა, „შეტყობინებების შემოწმებისთვის“
-async function send(tokens, { title, body, chat, app, ttl }) {
+async function send(all, { title, body, chat, app, ttl }) {
+  // პირდაპირ დაკავშირებულ ტელეფონებს Firebase არ სჭირდება.
+  for (const token of all) if (direct.is(token) && app) direct.send(token, { chat, title, body, ...app }, ttl);
+  const tokens = all.filter((token) => !direct.is(token));
   const setup = load();
   if (!setup || !tokens.length) return [];
   let auth;

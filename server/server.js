@@ -7,6 +7,7 @@ const path = require('node:path');
 const { promisify } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
 const fcm = require('./push');
+const direct = require('./direct');
 const callsModule = require('./calls');
 const locationModule = require('./location');
 const aiModule = require('./ai');
@@ -77,6 +78,7 @@ if (db.prepare('PRAGMA user_version').get().user_version < 2) {
 if (!q('PRAGMA table_info(users)').all().some((c) => c.name === 'recovery')) db.exec('ALTER TABLE users ADD COLUMN recovery TEXT');
 if (!q('PRAGMA table_info(push_tokens)').all().some((c) => c.name === 'lang')) db.exec('ALTER TABLE push_tokens ADD COLUMN lang TEXT');
 if (!q('PRAGMA table_info(push_tokens)').all().some((c) => c.name === 'actions')) db.exec('ALTER TABLE push_tokens ADD COLUMN actions INTEGER');
+if (!q('PRAGMA table_info(push_tokens)').all().some((c) => c.name === 'seen')) db.exec('ALTER TABLE push_tokens ADD COLUMN seen INTEGER');
 db.exec(`
 CREATE INDEX IF NOT EXISTS msg_group ON messages(group_id, id);
 CREATE INDEX IF NOT EXISTS msg_voice ON messages(voice);
@@ -521,6 +523,7 @@ async function api(req, res, url) {
     const t = sha(cookieToken(req));
     q('DELETE FROM sessions WHERE token = ?').run(t);
     q('DELETE FROM push_tokens WHERE session = ?').run(t);
+    direct.close(direct.PREFIX + t.slice(0, 40));
     for (const s of streams.get(me.id) || []) if (s.token === t) s.res.end();
     return send(res, 200, {}, { 'Set-Cookie': cookie(req, '', 0) });
   }
@@ -544,13 +547,29 @@ async function api(req, res, url) {
     const mine = q('SELECT actions FROM push_tokens WHERE user_id = ? AND session = ? ORDER BY created DESC LIMIT 1').get(me.id, sha(cookieToken(req)));
     return send(res, 200, { configured: !!fcm.clientConfig(), registered: !!mine, level: mine?.actions || 0, error: fcm.lastError()?.text || null });
   }
+  // Google-ის გარეშე: აპი ამ ნაკადს ღიად ტოვებს და შეტყობინებებს აქედან იღებს.
+  if (route === 'POST /api/push/direct') {
+    const b = await readJson(req);
+    limit(`pushdirect:${me.id}`, 30, 600000);
+    const session = sha(cookieToken(req));
+    q('INSERT OR REPLACE INTO push_tokens(token, user_id, session, created, lang, actions) VALUES(?,?,?,?,?,2)')
+      .run(direct.PREFIX + session.slice(0, 40), me.id, session, Date.now(), Object.hasOwn(NOTES, b.lang) ? b.lang : 'ka');
+    return send(res, 200, {});
+  }
+  if (route === 'GET /api/push/stream') {
+    const token = direct.PREFIX + sha(cookieToken(req)).slice(0, 40);
+    // Google-ის მისამართი უკვე გვაქვს ან აპი გამოსულია — კავშირი აღარ სჭირდება.
+    if (!q('SELECT 1 FROM push_tokens WHERE token = ? AND user_id = ?').get(token, me.id)) throw new Fail(410, 'არ მოიძებნა');
+    const last = Number(new URL(req.url, 'http://x').searchParams.get('last')) || 0;
+    return direct.listen(token, req, res, last, () => q('UPDATE push_tokens SET seen = ? WHERE token = ?').run(Date.now(), token));
+  }
   // აპი გვატყობინებს ტელეფონის მდგომარეობას, რომ „./admin.sh push“-მა მიზეზი თქვას.
   if (route === 'POST /api/push/report') {
     const b = await readJson(req);
     limit(`pushreport:${me.id}`, 30, 600000);
     const s = b.status && typeof b.status === 'object' ? b.status : null;
     const data = { app: Number(b.app) || 0, status: s && {
-      ...Object.fromEntries(['notify', 'messages', 'calls', 'battery', 'fullscreen', 'media'].map((k) => [k, !!s[k]])),
+      ...Object.fromEntries(['notify', 'messages', 'calls', 'battery', 'fullscreen', 'media', 'direct'].map((k) => [k, !!s[k]])),
       maker: String(s.maker || '').slice(0, 40), error: s.error ? String(s.error).slice(0, 300) : null } };
     q('INSERT OR REPLACE INTO push_reports(user_id, data, at) VALUES(?,?,?)').run(me.id, JSON.stringify(data), Date.now());
     return send(res, 200, {});
@@ -574,8 +593,12 @@ async function api(req, res, url) {
   if (route === 'POST /api/push-token') {
     const b = await readJson(req);
     const token = String(b.token || '');
-    if (!/^[A-Za-z0-9_:-]{20,4096}$/.test(token)) throw new Fail(400, 'არასწორი მოთხოვნა');
+    if (!/^[A-Za-z0-9_:-]{20,4096}$/.test(token) || direct.is(token)) throw new Fail(400, 'არასწორი მოთხოვნა');
     limit(`push:${me.id}`, 30, 600000);
+    // Google-მა მისამართი მისცა: პირდაპირი კავშირი აღარ სჭირდება (თორემ ორჯერ მოუვა).
+    const own = direct.PREFIX + sha(cookieToken(req)).slice(0, 40);
+    q('DELETE FROM push_tokens WHERE token = ?').run(own);
+    direct.close(own);
     q('INSERT OR REPLACE INTO push_tokens(token, user_id, session, created, lang, actions) VALUES(?,?,?,?,?,?)')
       .run(token, me.id, sha(cookieToken(req)), Date.now(), Object.hasOwn(NOTES, b.lang) ? b.lang : 'ka', [1, 2].includes(Number(b.actions)) ? Number(b.actions) : null);
     q(`DELETE FROM push_tokens WHERE user_id = ?1 AND token NOT IN

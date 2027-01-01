@@ -7,6 +7,8 @@ const LANGS = {
   de: { locale: 'de-DE', name: 'Deutsch' },
 };
 const DICT = {
+  'არ მოიძებნა': ['Not found', 'Не найдено', 'Nicht gefunden'],
+  'Google-თან კავშირი არ არის, ამიტომ შეტყობინებები Nubo-დან პირდაპირ მოდის. ჩართე ავტოგაშვებაც.': ['No connection to Google, so notifications come straight from Nubo. Also turn on Autostart.', 'Нет связи с Google, поэтому уведомления приходят напрямую из Nubo. Включите также автозапуск.', 'Keine Verbindung zu Google, daher kommen Benachrichtigungen direkt von Nubo. Aktiviere auch den Autostart.'],
   "არქივი იტვირთება…": ["Loading archive…", "Архив загружается…", "Archiv wird geladen…"],
   "შეტყობინებები და ზარები": ["Notifications and calls", "Уведомления и звонки", "Benachrichtigungen und Anrufe"],
   "შეტყობინებები და ზარები რომ მოვიდეს, დაასრულე გამართვა": ["Finish setup to receive notifications and calls", "Завершите настройку, чтобы получать уведомления и звонки", "Einrichtung abschließen, um Benachrichtigungen und Anrufe zu erhalten"],

@@ -1125,7 +1125,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge)/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection)/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);

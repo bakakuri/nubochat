@@ -7,6 +7,15 @@ const LANGS = {
   de: { locale: 'de-DE', name: 'Deutsch' },
 };
 const DICT = {
+  'ტოპ 10': ['Top 10', 'Топ 10', 'Top 10'],
+  'ფილმის ძებნა': ['Search films', 'Поиск фильмов', 'Filme suchen'],
+  'მსგავსი ფილმები': ['Similar films', 'Похожие фильмы', 'Ähnliche Filme'],
+  '{m} წთ': ['{m} min', '{m} мин', '{m} Min.'],
+  '{h} სთ {m} წთ': ['{h} h {m} min', '{h} ч {m} мин', '{h} Std. {m} Min.'],
+  'ხანგრძლივობა (წუთი)': ['Length (minutes)', 'Длительность (минуты)', 'Länge (Minuten)'],
+  'ასაკი (მაგ. 12+)': ['Age rating (e.g. 12+)', 'Возраст (напр. 12+)', 'Altersfreigabe (z. B. 12+)'],
+  'განიერი კადრის ატვირთვა (სლაიდერი)': ['Upload wide image (slider)', 'Загрузить широкий кадр (слайдер)', 'Breites Bild hochladen (Slider)'],
+  'განიერი კადრის წაშლა': ['Remove wide image', 'Удалить широкий кадр', 'Breites Bild entfernen'],
   'აურიე': ['Shuffle', 'Перемешать', 'Mischen'],
   'ახალი გაზიარება': ['New share', 'Новая отметка', 'Neue Freigabe'],
   'სერიალი': ['Series', 'Сериал', 'Serie'],

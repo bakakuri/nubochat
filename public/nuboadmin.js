@@ -27,22 +27,28 @@ async function nuboAdmin(body, alive) {
     const year = field('წელი', { inputMode: 'numeric', maxLength: 4, value: old?.year || '' });
     const genre = field('ჟანრი', { maxLength: 30, value: old?.genre || '' });
     const about = area('აღწერა', old?.about || '');
+    const minutes = kind === 'series' ? null : field('ხანგრძლივობა (წუთი)', { inputMode: 'numeric', maxLength: 3, value: old?.minutes || '' });
+    const age = field('ასაკი (მაგ. 12+)', { maxLength: 3, value: old?.age || '' });
     formSheet([el('p', { className: 'ask' }, t(old ? 'რედაქტირება' : 'დაამატე მხოლოდ ისეთი ფილმი, რომლის ჩვენებაც ნებადართულია.')), title, link,
-      old && link ? el('p', { className: 'hint' }, t('ბმული ცარიელი დატოვე, თუ არ იცვლება.')) : null, year, genre, about].filter(Boolean),
+      old && link ? el('p', { className: 'hint' }, t('ბმული ცარიელი დატოვე, თუ არ იცვლება.')) : null, year, genre, minutes, age, about].filter(Boolean),
     [t(old ? 'შენახვა' : 'დამატება'), async () => {
-      const { id } = await nuboPost('films', { id: old?.id, kind, title: title.value, link: link?.value, year: year.value, genre: genre.value, about: about.value });
+      const { id } = await nuboPost('films', { id: old?.id, kind, title: title.value, link: link?.value, year: year.value, genre: genre.value, about: about.value, minutes: minutes?.value, age: age.value });
       if (kind === 'series' && !old) openSeries = id;
       await show();
     }]);
     title.focus();
   }
   function filmMenu(f) {
-    const picker = pickImage(async (blob) => { await api(`/api/nubo/films/poster?id=${f.id}`, { method: 'POST', raw: blob }); await show(); });
+    const upload = (what) => async (blob) => { await api(`/api/nubo/films/${what}?id=${f.id}`, { method: 'POST', raw: blob }); await show(); };
+    const picker = pickImage(upload('poster'));
+    const widePicker = pickImage(upload('wide'), 1280);
     sheet([
       ...(f.kind === 'series' ? [[t('სერიები'), () => { openSeries = f.id; show().catch((e) => toast(e.message)); }]] : []),
       [t(f.top ? 'ტოპიდან მოხსნა' : 'ტოპში დამატება'), run(() => act('films/top', { id: f.id, on: !f.top }))],
       [t('პოსტერის ატვირთვა'), () => picker.click()],
       ...(f.poster ? [[t('პოსტერის წაშლა'), run(() => act('films/poster/remove', { id: f.id }))]] : []),
+      [t('განიერი კადრის ატვირთვა (სლაიდერი)'), () => widePicker.click()],
+      ...(f.wide ? [[t('განიერი კადრის წაშლა'), run(() => act('films/wide/remove', { id: f.id }))]] : []),
       [t('რედაქტირება'), () => filmForm(f.kind, f)],
       [t('ნახვა'), () => { location.hash = `#/nubo/film/${f.id}`; }],
       [t('წაშლა'), () => remove(f.title, () => act('films/delete', { id: f.id })), true],

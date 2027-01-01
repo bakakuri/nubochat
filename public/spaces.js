@@ -16,12 +16,12 @@ const pendingSpace = {
   set: (v) => { try { if (v) sessionStorage.setItem('nubo-space', v); else sessionStorage.removeItem('nubo-space'); } catch { /* კერძო რეჟიმი */ } },
 };
 
-function pickImage(done) {
+function pickImage(done, max = 800) {
   const input = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
     const f = input.files[0];
     input.value = '';
     if (!f) return;
-    try { await done(await shrink(f, 800)); } catch (e) { toast(e.message); }
+    try { await done(await shrink(f, max)); } catch (e) { toast(e.message); }
   } });
   return input;
 }

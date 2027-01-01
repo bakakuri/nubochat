@@ -105,18 +105,27 @@ async function loungeScreen(id) {
 }
 
 // ---- კინო: ფილმები და სერიალები (შიგთავსს მხოლოდ ადმინი მართავს) ----
-const poster = (f) => (f.poster ? `/api/nubo/poster/${f.poster}`
-  : f.source === 'youtube' ? `https://i.ytimg.com/vi/${f.ref}/hqdefault.jpg` : f.source === 'archive' ? `https://archive.org/services/img/${f.ref}` : null);
-const artwork = (f, className) => {
-  const src = poster(f);
-  return el('span', { className }, el('i', { 'aria-hidden': 'true' }, f.kind === 'series' ? '📺' : '🎬'),
-    src ? el('img', { src, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : null);
-};
+const filmImage = (name) => (name ? `/api/nubo/poster/${name}` : null);
+const filmThumb = (f) => (f.source === 'youtube' ? `https://i.ytimg.com/vi/${f.ref}/hqdefault.jpg` : f.source === 'archive' ? `https://archive.org/services/img/${f.ref}` : null);
+// ბარათს ვერტიკალური პოსტერი სჭირდება, სლაიდერს და ფილმის გვერდს — განიერი კადრი.
+const poster = (f) => filmImage(f.poster) || filmThumb(f) || filmImage(f.wide);
+const backdrop = (f) => filmImage(f.wide) || filmThumb(f) || filmImage(f.poster);
+const artwork = (f, className, src = poster(f)) => el('span', { className }, el('i', { 'aria-hidden': 'true' }, f.kind === 'series' ? '📺' : '🎬'),
+  src ? el('img', { src, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : null);
+const filmHref = (f) => `#/nubo/film/${f.id}`;
 const kindName = (f) => t(f.kind === 'series' ? 'სერიალი' : 'ფილმი');
-const filmMeta = (f) => [f.year, f.genre, f.kind === 'series' ? t('{n} სერია', { n: f.episodes }) : null].filter(Boolean).join(' · ');
+const runtime = (m) => (!m ? null : m < 60 ? t('{m} წთ', { m }) : t('{h} სთ {m} წთ', { h: Math.floor(m / 60), m: m % 60 }));
+const filmLength = (f) => (f.kind === 'series' ? t('{n} სერია', { n: f.episodes }) : runtime(f.minutes));
+const filmMeta = (f) => [f.year, f.genre, filmLength(f)].filter(Boolean).join(' · ');
 const episodeName = (e) => t('სეზონი {s} · სერია {n}', { s: e.season, n: e.number });
-const filmCard = (f, sub, extra) => el('a', { className: 'film', href: `#/nubo/film/${f.id}` },
-  artwork(f, 'fposter'), el('b', {}, f.title), el('small', {}, sub || filmMeta(f) || kindName(f)), extra || null);
+const filmCard = (f, sub) => el('a', { className: 'film', href: filmHref(f) },
+  artwork(f, 'fposter'), el('b', {}, f.title), el('small', {}, sub || [f.year, f.genre || kindName(f)].filter(Boolean).join(' · ')));
+// ბოლოს ნანახი: განიერი ბარათი „დაკვრის“ ნიშნით.
+const wideCard = (f, sub) => el('a', { className: 'film wide', href: filmHref(f) },
+  el('span', { className: 'widepic' }, artwork(f, 'fposter', backdrop(f)), el('span', { className: 'playdot', 'aria-hidden': 'true' }, '▶')),
+  el('b', {}, f.title), el('small', {}, sub || kindName(f)));
+const rankCard = (f, i) => el('a', { className: 'ranked', href: filmHref(f), 'aria-label': `${i + 1}. ${f.title}` },
+  el('span', { className: 'num', 'aria-hidden': 'true' }, String(i + 1)), artwork(f, 'fposter'));
 const cineRow = (title, cards, action) => el('section', { className: 'cinerow' },
   el('div', { className: 'cinehead' }, el('h2', {}, title), action || null), el('div', { className: 'reel' }, ...cards));
 const shuffled = (list) => {
@@ -124,12 +133,16 @@ const shuffled = (list) => {
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 };
+let autoplayFilm = 0; // სლაიდერის „ყურება“ ფილმს პირდაპირ უშვებს
 // ზედა დიდი სლაიდერი: თავისით ცვლის, თითითაც გადაიწევა.
 function hero(films) {
-  const track = el('div', { className: 'heroreel' }, ...films.map((f) => el('a', { className: 'slide', href: `#/nubo/film/${f.id}` },
-    artwork(f, 'back'), el('span', { className: 'shadefx' }),
-    el('span', { className: 'slidetext' }, el('em', {}, `${f.top ? '★ ' : ''}${kindName(f)}`), el('b', {}, f.title),
-      filmMeta(f) ? el('small', {}, filmMeta(f)) : null, el('span', { className: 'playpill' }, `▶ ${t('ყურება')}`)))));
+  const track = el('div', { className: 'heroreel' }, ...films.map((f) => el('div', { className: 'slide' },
+    el('a', { className: 'slideart', href: filmHref(f), tabIndex: -1, 'aria-hidden': 'true' }, artwork(f, 'back', backdrop(f)), el('span', { className: 'shadefx' })),
+    el('div', { className: 'slidetext' }, el('em', {}, `${f.top ? '★ ' : ''}${kindName(f)}`), el('b', {}, f.title),
+      filmMeta(f) ? el('small', {}, filmMeta(f)) : null,
+      el('span', { className: 'slidebtns' },
+        el('a', { className: 'playpill', href: filmHref(f), onclick: () => { autoplayFilm = f.id; } }, `▶ ${t('ყურება')}`),
+        el('a', { className: 'morepill', href: filmHref(f) }, t('აღწერა')))))));
   const dots = films.map((f, i) => el('button', { type: 'button', 'aria-label': f.title, onclick: () => go(i) }));
   let at = 0;
   let rest = 0;
@@ -151,12 +164,14 @@ function hero(films) {
   return el('div', { className: 'hero-slider' }, track, films.length > 1 ? el('div', { className: 'herodots' }, ...dots) : null);
 }
 const manageLink = () => el('a', { className: 'tool accent', href: '#/admin', onclick: () => { adminTab = 'nubo'; }, 'aria-label': t('კონტენტის მართვა'), title: t('კონტენტის მართვა') }, icon('plus'));
-function cinemaShell(title, to, admin, ...nodes) {
-  app.replaceChildren(el('div', { className: 'subhead cinehdr' }, back(to), el('h1', {}, title), admin ? manageLink() : null),
+function cinemaShell(title, to, tools, ...nodes) {
+  app.replaceChildren(el('div', { className: 'subhead cinehdr' }, back(to), el('h1', {}, title), ...tools.filter(Boolean)),
     el('div', { className: 'scroll cinema' }, ...nodes), nav('spaces'));
 }
 
 async function cinemaScreen(id) {
+  // არჩეული ფილტრი განახლებისასაც რჩება.
+  const pick = { genre: '', kind: '', text: '', search: false };
   async function load() {
     const data = await api('/api/nubo/films');
     if (id !== renderId) return;
@@ -164,25 +179,63 @@ async function cinemaScreen(id) {
     const byId = new Map(films.map((f) => [f.id, f]));
     const movies = films.filter((f) => f.kind !== 'series');
     const series = films.filter((f) => f.kind === 'series');
-    const top = films.filter((f) => f.top).sort((a, b) => b.top - a.top);
+    const top = films.filter((f) => f.top);
     const seen = recent.filter((w) => byId.has(w.film));
+    const genres = [...new Set(films.map((f) => f.genre).filter(Boolean))];
+    if (!genres.includes(pick.genre)) pick.genre = '';
+
+    const slider = films.length ? hero([...top].sort((a, b) => b.top - a.top).concat(top.length ? [] : films).slice(0, 8)) : null;
+    const found = el('div', { className: 'films' });
+    const home = el('div', {});
+    const chips = el('div', { className: 'genres', role: 'group', 'aria-label': t('ჟანრი') });
+    const input = el('input', { type: 'search', placeholder: t('ფილმის ძებნა'), 'aria-label': t('ფილმის ძებნა'), value: pick.text, maxLength: 60, oninput: () => { pick.text = input.value; draw(); } });
+    const search = searchbox(input);
+    const chip = (label, on, fn) => el('button', { type: 'button', className: on ? 'on' : '', 'aria-pressed': String(on), onclick: fn }, label);
+    const choose = (genre, kind = '') => { pick.genre = genre; pick.kind = kind; draw(); };
+    const all = (kind) => el('button', { type: 'button', onclick: () => { choose('', kind); chips.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, t('ყველა'));
+
     const random = el('div', { className: 'reel' });
     const roll = () => random.replaceChildren(...shuffled(films).slice(0, 10).map((f) => filmCard(f)));
     roll();
-    const nodes = !films.length ? [el('p', { className: 'hint' }, t('ფილმი ჯერ არ არის.'))] : [
-      hero((top.length ? top : films).slice(0, 8)),
-      seen.length ? cineRow(t('ბოლოს ნანახი'), seen.map((w) => filmCard(byId.get(w.film), w.season ? episodeName(w) : null)),
+    home.append(...[
+      top.length ? cineRow(t('ტოპ 10'), [...top].sort((a, b) => a.top - b.top).slice(0, 10).map(rankCard)) : null,
+      movies.length ? cineRow(t('ახალი ფილმები'), movies.slice(0, 14).map((f) => filmCard(f)), all('film')) : null,
+      seen.length ? cineRow(t('ბოლოს ნანახი'), seen.map((w) => wideCard(byId.get(w.film), w.season ? episodeName(w) : null)),
         el('button', { type: 'button', onclick: () => sheet([[t('ისტორიის გასუფთავება'), nuboRun(async () => { await nuboPost('watched/clear', {}); await load(); }), true]]) }, t('გასუფთავება'))) : null,
-      movies.length ? cineRow(t('ახალი ფილმები'), movies.slice(0, 14).map((f) => filmCard(f))) : null,
-      series.length ? cineRow(t('ახალი სერიალები'), series.slice(0, 14).map((f) => filmCard(f))) : null,
+      series.length ? cineRow(t('ახალი სერიალები'), series.slice(0, 14).map((f) => filmCard(f)), all('series')) : null,
       episodes.length ? cineRow(t('ახალი ეპიზოდები'), episodes.filter((e) => byId.has(e.film)).map((e) => filmCard(byId.get(e.film), episodeName(e)))) : null,
       collections.some((c) => c.films.length) ? cineRow(t('კოლექციები'), collections.filter((c) => c.films.length).map((c) => el('a', { className: 'collection', href: `#/nubo/collection/${c.id}` },
         el('span', { className: 'stack3' }, ...c.films.slice(0, 3).map((f) => artwork(byId.get(f) || {}, 'fposter'))),
         el('b', {}, c.name), el('small', {}, t('{n} სათაური', { n: c.films.length }))))) : null,
       el('section', { className: 'cinerow' }, el('div', { className: 'cinehead' }, el('h2', {}, t('შემთხვევითი')),
         el('button', { type: 'button', onclick: roll }, `🎲 ${t('აურიე')}`)), random),
-    ];
-    cinemaShell(t('კინო'), '#/spaces', admin, ...nodes.filter(Boolean));
+    ].filter(Boolean));
+
+    // ჟანრის ან ძებნის დროს რიგების ნაცვლად ნაპოვნი ფილმების ბადე ჩანს.
+    function draw() {
+      const text = pick.search ? pick.text.trim().toLowerCase() : '';
+      const filtering = Boolean(text || pick.genre || pick.kind);
+      chips.replaceChildren(chip(t('ყველა'), !pick.genre && !pick.kind, () => choose('')),
+        ...genres.map((g) => chip(g, g === pick.genre, () => choose(g))));
+      search.hidden = !pick.search;
+      if (slider) slider.hidden = Boolean(text);
+      home.hidden = filtering;
+      found.hidden = !filtering;
+      if (!filtering) return;
+      const list = films.filter((f) => (!pick.genre || f.genre === pick.genre) && (!pick.kind || (f.kind === 'series' ? 'series' : 'film') === pick.kind)
+        && (!text || f.title.toLowerCase().includes(text)));
+      found.replaceChildren(...(list.length ? list.map((f) => filmCard(f)) : [el('p', { className: 'hint' }, t('ვერაფერი მოიძებნა'))]));
+    }
+    draw();
+    const lens = !films.length ? null : el('button', { type: 'button', className: 'findfilm', 'aria-label': t('ძებნა'), 'aria-expanded': String(pick.search),
+      onclick: () => {
+        pick.search = !pick.search;
+        lens.setAttribute('aria-expanded', String(pick.search));
+        draw();
+        if (pick.search) { input.closest('.scroll').scrollTo({ top: 0 }); input.focus(); }
+      } }, icon('search'));
+    cinemaShell(t('კინო'), '#/spaces', [lens, admin ? manageLink() : null],
+      ...(films.length ? [search, slider, chips, home, found] : [el('p', { className: 'hint' }, t('ფილმი ჯერ არ არის.'))]));
   }
   view = { refresh: load };
   await load();
@@ -194,12 +247,16 @@ async function collectionScreen(id, collectionId) {
   const found = data.collections.find((c) => c.id === collectionId);
   if (!found) { location.hash = '#/nubo/cinema'; return; }
   const byId = new Map(data.films.map((f) => [f.id, f]));
-  cinemaShell(found.name, '#/nubo/cinema', data.admin, el('div', { className: 'films' }, ...found.films.map((f) => byId.get(f)).filter(Boolean).map((f) => filmCard(f))));
+  cinemaShell(found.name, '#/nubo/cinema', [data.admin ? manageLink() : null],
+    el('div', { className: 'films' }, ...found.films.map((f) => byId.get(f)).filter(Boolean).map((f) => filmCard(f))));
 }
 
 async function filmScreen(id, filmId) {
   let data;
-  try { data = await api(`/api/nubo/film?id=${filmId}`); } catch (e) { toast(e.message); location.hash = '#/nubo/cinema'; return; }
+  let catalog;
+  try {
+    [data, catalog] = await Promise.all([api(`/api/nubo/film?id=${filmId}`), api('/api/nubo/films')]);
+  } catch (e) { toast(e.message); location.hash = '#/nubo/cinema'; return; }
   if (id !== renderId) return;
   const { film, episodes } = data;
   const series = film.kind === 'series';
@@ -218,8 +275,10 @@ async function filmScreen(id, filmId) {
     nuboPost('watched', { film: film.id, episode: series ? episode.id : 0 }).catch(() => {});
     mark();
   };
-  stage.replaceChildren(el('div', { className: 'billboard' }, artwork(film, 'back'), el('span', { className: 'shadefx' }), artwork(film, 'fposter'),
-    series && !episodes.length ? null : el('button', { type: 'button', className: 'bigplay', 'aria-label': t('ყურება'), onclick: () => play(current) }, '▶')));
+  // განიერი კადრი თუ არ არის და მხოლოდ პოსტერია, ფონი იბინდება და პოსტერი შუაში დგება.
+  const wide = filmImage(film.wide) || filmThumb(film);
+  stage.replaceChildren(wide ? el('div', { className: 'billboard sharp' }, artwork(film, 'back', wide), el('span', { className: 'shadefx' }))
+    : el('div', { className: 'billboard' }, artwork(film, 'back'), el('span', { className: 'shadefx' }), artwork(film, 'fposter')));
 
   const list = el('div', { className: 'eplist' });
   const seasons = [...new Set(episodes.map((e) => e.season))];
@@ -232,16 +291,22 @@ async function filmScreen(id, filmId) {
       el('i', { 'aria-hidden': 'true' }, '▶'), el('span', {}, el('b', {}, t('სერია {n}', { n: e.number })), el('small', {}, e.title || episodeName(e))))));
   }
   mark();
-  const talk = nuboConfig.hidden.includes('lounge') && !data.admin ? null : el('button', { type: 'button', className: 'gradient', onclick: nuboRun(async () => {
+  const talk = nuboConfig.hidden.includes('lounge') && !data.admin ? null : el('button', { type: 'button', className: 'talk', onclick: nuboRun(async () => {
     const { channels } = await api('/api/nubo/channels?group=c');
     const room = channels.find((c) => c.key === 'c:film') || channels[0];
     if (room) await openChannel(room.id);
   }) }, t('განხილვა ჩატში'));
-  cinemaShell(film.title, '#/nubo/cinema', data.admin, stage,
-    el('div', { className: 'filminfo' }, el('h2', {}, film.title), el('p', { className: 'meta' }, [kindName(film), filmMeta({ ...film, episodes: episodes.length })].filter(Boolean).join(' · ')),
+  // მსგავსი: ჯერ იმავე ჟანრის, მერე იმავე სახის ფილმები.
+  const closeness = (f) => (film.genre && f.genre === film.genre ? 2 : 0) + (f.kind === film.kind ? 1 : 0);
+  const similar = catalog.films.filter((f) => f.id !== film.id).sort((a, b) => closeness(b) - closeness(a)).slice(0, 10);
+  const facts = [kindName(film), film.year, film.genre, filmLength({ ...film, episodes: episodes.length }), film.age].filter(Boolean);
+  cinemaShell(film.title, '#/nubo/cinema', [data.admin ? manageLink() : null], stage,
+    el('div', { className: 'filminfo' }, el('h2', {}, film.title), el('p', { className: 'facts' }, ...facts.map((x) => el('span', {}, String(x)))),
       series && !episodes.length ? el('p', {}, t('სერიები ჯერ არ არის დამატებული.')) : el('button', { type: 'button', className: 'watch', onclick: () => play(current) },
         `▶ ${t('ყურება')}${series && current ? ` · ${episodeName(current)}` : ''}`),
-      film.about ? el('p', {}, film.about) : null, series && episodes.length ? chips : null, series ? list : null, talk));
+      film.about ? el('p', {}, film.about) : null, series && episodes.length ? chips : null, series ? list : null, talk),
+    similar.length ? cineRow(t('მსგავსი ფილმები'), similar.map((f) => filmCard(f))) : null);
+  if (autoplayFilm === film.id) { autoplayFilm = 0; play(current); }
 }
 
 // ---- უცხო ენები ----

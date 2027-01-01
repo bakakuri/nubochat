@@ -68,7 +68,10 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
   column('films', 'kind', "TEXT NOT NULL DEFAULT 'film'"); // film | series
   column('films', 'genre', 'TEXT');
   column('films', 'top', 'INTEGER');
-  column('films', 'poster', 'TEXT');
+  column('films', 'poster', 'TEXT'); // ვერტიკალური პოსტერი
+  column('films', 'wide', 'TEXT'); // განიერი კადრი სლაიდერისთვის
+  column('films', 'minutes', 'INTEGER');
+  column('films', 'age', 'TEXT');
 
   const isAdmin = (id) => !!q('SELECT 1 FROM users WHERE id = ? AND admin IS NOT NULL').get(id);
   const needAdmin = (me) => { if (!isAdmin(me.id)) throw new Fail(403, 'ამის უფლება არ გაქვს'); };
@@ -94,7 +97,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
   const needOpen = (space, me) => { if (setting(`hide:${space}`) === '1' && !isAdmin(me.id)) throw new Fail(403, 'ეს სივრცე დროებით დახურულია'); };
 
   // ---- ფილმები და სერიალები ----
-  const FILM = `SELECT f.id, f.title, f.about, f.year, f.genre, f.kind, f.top, f.poster, f.source, f.ref, f.created,
+  const FILM = `SELECT f.id, f.title, f.about, f.year, f.genre, f.kind, f.top, f.poster, f.wide, f.minutes, f.age, f.source, f.ref, f.created,
     (SELECT COUNT(*) FROM episodes e WHERE e.film_id = f.id) AS episodes FROM films f`;
   const film = (id) => {
     const f = Number.isSafeInteger(Number(id)) && q(`${FILM} WHERE f.id = ?`).get(Number(id));
@@ -110,7 +113,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
   function removeFilm(f) {
     for (const table of ['episodes', 'collection_films', 'watched']) q(`DELETE FROM ${table} WHERE film_id = ?`).run(f.id);
     q('DELETE FROM films WHERE id = ?').run(f.id);
-    if (f.poster) removeFile(f.poster);
+    for (const name of [f.poster, f.wide]) if (name) removeFile(name);
   }
   function catalog(me) {
     const films = q(`${FILM} ORDER BY f.id DESC LIMIT 600`).all();
@@ -194,7 +197,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
     }
     const art = req.method === 'GET' && /^\/api\/nubo\/poster\/([a-f0-9]{32}\.(jpg|png))$/.exec(url.pathname);
     if (art) {
-      if (!q('SELECT 1 FROM films WHERE poster = ?').get(art[1])) throw new Fail(404, 'ვერ მოიძებნა');
+      if (!q('SELECT 1 FROM films WHERE poster = ? OR wide = ?').get(art[1], art[1])) throw new Fail(404, 'ვერ მოიძებნა');
       return sendFile(req, res, path.join(photos, art[1]));
     }
     if (route === 'GET /api/nubo/spaces') {
@@ -245,17 +248,19 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
     }
     if (req.method !== 'POST') return false;
     if (route === 'POST /api/nubo/videos') return upload(req, res, url, me);
-    // პოსტერი ნედლი ფაილია, ამიტომ JSON-ის წაკითხვამდე.
-    if (route === 'POST /api/nubo/films/poster') {
+    // პოსტერი და განიერი კადრი ნედლი ფაილებია, ამიტომ JSON-ის წაკითხვამდე.
+    const picture = /^POST \/api\/nubo\/films\/(poster|wide)$/.exec(route);
+    if (picture) {
       needAdmin(me);
+      const column = picture[1]; // მხოლოდ 'poster' ან 'wide'
       const f = film(url.searchParams.get('id'));
       const raw = await readBody(req, 1024 * 1024);
       const ext = imageType(raw);
       if (!ext) throw new Fail(400, 'მხოლოდ JPG ან PNG ფოტო');
       const name = saveFile(raw, ext);
-      q('UPDATE films SET poster = ? WHERE id = ?').run(name, f.id);
-      if (f.poster) removeFile(f.poster);
-      return send(res, 200, { poster: name });
+      q(`UPDATE films SET ${column} = ? WHERE id = ?`).run(name, f.id);
+      if (f[column]) removeFile(f[column]);
+      return send(res, 200, { [column]: name });
     }
 
     const b = await readJson(req);
@@ -342,12 +347,14 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
       const year = /^(19|20)\d\d$/.test(String(b.year || '').trim()) ? String(b.year).trim() : null;
       // სერიალს თავისი ბმული არ აქვს: ბმულები ეპიზოდებზეა.
       const where = kind === 'series' ? { source: '', ref: '' } : old && !b.link ? old : link(b.link);
-      const values = [title, about || null, year, line(b.genre, 30) || null, where.source, where.ref];
+      const minutes = Math.floor(Number(b.minutes)) || 0;
+      const age = /^\d{1,2}\+$/.test(String(b.age || '').trim()) ? String(b.age).trim() : null;
+      const values = [title, about || null, year, line(b.genre, 30) || null, where.source, where.ref, minutes > 0 && minutes < 1000 ? minutes : null, age];
       if (old) {
-        q('UPDATE films SET title = ?, about = ?, year = ?, genre = ?, source = ?, ref = ? WHERE id = ?').run(...values, old.id);
+        q('UPDATE films SET title = ?, about = ?, year = ?, genre = ?, source = ?, ref = ?, minutes = ?, age = ? WHERE id = ?').run(...values, old.id);
         return send(res, 200, { id: old.id });
       }
-      const added = q('INSERT INTO films(title, about, year, genre, source, ref, kind, created) VALUES(?,?,?,?,?,?,?,?)').run(...values, kind, Date.now());
+      const added = q('INSERT INTO films(title, about, year, genre, source, ref, minutes, age, kind, created) VALUES(?,?,?,?,?,?,?,?,?,?)').run(...values, kind, Date.now());
       return send(res, 200, { id: Number(added.lastInsertRowid) });
     }
     if (route === 'POST /api/nubo/films/top') {
@@ -355,11 +362,13 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
       q('UPDATE films SET top = ? WHERE id = ?').run(b.on ? Date.now() : null, film(b.id).id);
       return send(res, 200, {});
     }
-    if (route === 'POST /api/nubo/films/poster/remove') {
+    const unpicture = /^POST \/api\/nubo\/films\/(poster|wide)\/remove$/.exec(route);
+    if (unpicture) {
       needAdmin(me);
+      const column = unpicture[1];
       const f = film(b.id);
-      q('UPDATE films SET poster = NULL WHERE id = ?').run(f.id);
-      if (f.poster) removeFile(f.poster);
+      q(`UPDATE films SET ${column} = NULL WHERE id = ?`).run(f.id);
+      if (f[column]) removeFile(f[column]);
       return send(res, 200, {});
     }
     if (route === 'POST /api/nubo/films/delete') {

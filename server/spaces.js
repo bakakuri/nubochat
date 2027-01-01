@@ -78,7 +78,8 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, readBody, safety, 
   // ჩატისთვის: ჩემი დონე, ვის რა დონე აქვს და დაპინული.
   function info(r, viewer) {
     const staff = {};
-    for (const m of q(`SELECT u.id, u.admin FROM members x JOIN users u ON u.id = x.user_id WHERE x.room_id = ?`).all(r.id)) {
+    // Nubo-ს არხში მხოლოდ ადმინებია „პერსონალი“; ათასობით წევრის გადათვლა არ გვინდა.
+    for (const m of q(`SELECT u.id, u.admin FROM members x JOIN users u ON u.id = x.user_id WHERE x.room_id = ?${r.official ? ' AND u.admin IS NOT NULL' : ''}`).all(r.id)) {
       const level = rank(r, m.id);
       if (level > MEMBER) staff[m.id] = level;
     }
@@ -136,7 +137,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, readBody, safety, 
       // SQLite-ის lower() მხოლოდ ლათინურს ცვლის, ამიტომ ფილტრი JS-შია.
       const spaces = q(`SELECT r.id, r.name, r.space AS kind, r.cover, COUNT(m.user_id) AS members, MAX(m.user_id = ?1) AS joined
         FROM rooms r JOIN members m ON m.room_id = r.id
-        WHERE r.space IS NOT NULL AND r.id NOT IN (SELECT room_id FROM bans WHERE user_id = ?1)
+        WHERE r.space IS NOT NULL AND r.official IS NULL AND r.id NOT IN (SELECT room_id FROM bans WHERE user_id = ?1)
         GROUP BY r.id ORDER BY members DESC, r.id DESC`).all(me.id)
         .filter((s) => (!KINDS.includes(kind) || s.kind === kind) && (!term || s.name.toLowerCase().includes(term))).slice(0, 100);
       return send(res, 200, { spaces });
@@ -206,7 +207,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, readBody, safety, 
       limit(`join:${me.id}`, 30, 600000);
       const ids = memberIds(r.id);
       if (!ids.includes(me.id)) {
-        if (ids.length >= MAX && !isAdmin(me.id)) throw new Fail(400, 'სივრცე სავსეა');
+        if (ids.length >= MAX && !isAdmin(me.id) && !q('SELECT official FROM rooms WHERE id = ?').get(r.id).official) throw new Fail(400, 'სივრცე სავსეა');
         addMember(r.id, me.id, true);
         changed(r);
       }

@@ -14,6 +14,7 @@ const safetyModule = require('./safety');
 const accountModule = require('./account');
 const sosModule = require('./sos');
 const nearbyModule = require('./nearby');
+const nuboModule = require('./nubo');
 const extrasModule = require('./extras');
 const spacesModule = require('./spaces');
 const panelModule = require('./panel');
@@ -167,7 +168,7 @@ function peer(id, meId) {
 }
 // ჯგუფი ჩანს მხოლოდ წევრისთვის.
 function room(id, meId) {
-  const r = Number.isSafeInteger(id) && q(`SELECT r.id, r.name, r.owner, r.space, r.cover, m.since_id FROM rooms r
+  const r = Number.isSafeInteger(id) && q(`SELECT r.id, r.name, r.owner, r.space, r.cover, r.official, r.emoji, m.since_id FROM rooms r
     JOIN members m ON m.room_id = r.id WHERE r.id = ? AND m.user_id = ?`).get(id, meId);
   if (!r) throw new Fail(404, 'ჯგუფი ვერ მოიძებნა');
   return r;
@@ -238,6 +239,8 @@ const NOTES = { // [ფოტო, ხმოვანი, ტექსტი, ზ
   de: ['Neues Foto', 'Sprachnachricht', 'Neue Nachricht', 'Eingehender Anruf', 'Neues Video', 'Neue Datei'],
 };
 async function notify(from, to, msg) {
+  // Nubo-ს არხებში ტელეფონის შეტყობინება არ მიდის: ხალხი ბევრია.
+  if (to.room && q('SELECT official FROM rooms WHERE id = ?').get(to.room.id)?.official) return;
   const kind = msg.photo ? 0 : msg.voice ? 1 : msg.file ? (msg.file.endsWith('.bin') ? 5 : 4) : 2;
   for (const userId of audience(msg)) {
     if (userId === from.id || extras.isMuted(userId, to.room ? `g${to.room.id}` : String(from.id))) continue;
@@ -325,6 +328,7 @@ function destroyRoom(id) {
 function removeMember(r, userId) {
   q('DELETE FROM members WHERE room_id = ? AND user_id = ?').run(r.id, userId);
   q('DELETE FROM space_mods WHERE room_id = ? AND user_id = ?').run(r.id, userId);
+  if (q('SELECT official FROM rooms WHERE id = ?').get(r.id)?.official) return; // Nubo-ს არხი რჩება
   // შემქმნელის წასვლისას სივრცე ჯერ მოდერატორს გადაეცემა.
   const next = q(`SELECT user_id FROM members WHERE room_id = ?1 ORDER BY
     user_id IN (SELECT user_id FROM space_mods WHERE room_id = ?1) DESC, added, rowid LIMIT 1`).get(r.id);
@@ -471,7 +475,7 @@ async function api(req, res, url) {
         LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE group_id = r.id AND id > mb.since_id
           AND sender NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ?1))
         LEFT JOIN users u ON u.id = m.sender
-      WHERE mb.user_id = ?1`).all(me.id);
+      WHERE mb.user_id = ?1 AND r.official IS NULL`).all(me.id);
     // ჯგუფის ხატულისთვის ორი წევრის სახე
     const faces = q(`SELECT u.id, u.name, u.avatar FROM members x JOIN users u ON u.id = x.user_id
       WHERE x.room_id = ? AND x.user_id != ? ORDER BY x.added, x.rowid LIMIT 2`);
@@ -619,7 +623,7 @@ async function api(req, res, url) {
     const r = room(Number(url.searchParams.get('id')), me.id);
     const members = q(`SELECT u.id, u.username, u.name, u.avatar FROM members m JOIN users u ON u.id = m.user_id
       WHERE m.room_id = ? ORDER BY m.added, m.rowid`).all(r.id);
-    return send(res, 200, { group: { id: r.id, name: r.name, owner: r.owner, space: r.space, cover: r.cover }, members, muted: extras.isMuted(me.id, `g${r.id}`), ...(r.space ? spaces.info(r, me.id) : {}) });
+    return send(res, 200, { group: { id: r.id, name: r.name, owner: r.owner, space: r.space, cover: r.cover, official: r.official, emoji: r.emoji }, members, muted: extras.isMuted(me.id, `g${r.id}`), ...(r.space ? spaces.info(r, me.id) : {}) });
   }
   if (route === 'POST /api/group/add') {
     const b = await readJson(req);
@@ -669,6 +673,7 @@ async function api(req, res, url) {
   if (await sos.handle(route, req, res, url, me) !== false) return;
   if (await nearby.handle(route, req, res, url, me) !== false) return;
   if (await spaces.handle(route, req, res, url, me) !== false) return;
+  if (await nubo.handle(route, req, res, url, me) !== false) return;
   if (await extras.handle(route, req, res, url, me) !== false) return;
   if (await panel.handle(route, req, res, url, me) !== false) return;
   throw new Fail(404, 'ვერ მოიძებნა');
@@ -690,8 +695,10 @@ const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson,
 
 const spaces = spacesModule({ db, q, Fail, limit, push, send, readJson, readBody, safety, memberIds, addMember, removeMember, destroyRoom, groupChanged, getMessage, broadcast, saveMessage, saveFile, removeFile, imageType, sendFile, photos: PHOTOS });
 
+const nubo = nuboModule({ db, q, Fail, limit, push, send, readJson, data: DATA, safety, receive: extras.receive, sendFile, addMember, memberIds, destroyRoom, groupChanged });
+
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
-  onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); } });
+  onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); } });
 
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
   erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });
@@ -711,7 +718,7 @@ files.set('/', files.get('/index.html'));
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com https://archive.org https://*.archive.org; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://archive.org; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);

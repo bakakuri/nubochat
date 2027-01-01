@@ -48,9 +48,9 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, d
       messages: count('SELECT COUNT(*) AS n FROM messages WHERE deleted IS NULL'),
       today: count('SELECT COUNT(*) AS n FROM messages WHERE created > ?', now - DAY),
       groups: count('SELECT COUNT(*) AS n FROM rooms WHERE space IS NULL'),
-      spaces: count('SELECT COUNT(*) AS n FROM rooms WHERE space IS NOT NULL'),
+      spaces: count('SELECT COUNT(*) AS n FROM rooms WHERE space IS NOT NULL AND official IS NULL'),
       banned: count('SELECT COUNT(*) AS n FROM users WHERE banned IS NOT NULL AND deleted IS NULL'),
-      reports: count('SELECT COUNT(*) AS n FROM reports WHERE done IS NULL') + count('SELECT COUNT(*) AS n FROM space_reports WHERE done IS NULL'),
+      reports: count('SELECT COUNT(*) AS n FROM reports WHERE done IS NULL') + count('SELECT COUNT(*) AS n FROM space_reports WHERE done IS NULL') + count('SELECT COUNT(*) AS n FROM video_reports WHERE done IS NULL'),
       files: count('SELECT COALESCE(SUM(file_size), 0) AS n FROM messages WHERE file IS NOT NULL'),
       free,
     };
@@ -74,7 +74,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, d
       const spaces = q(`SELECT r.id, r.name, r.space AS kind, r.cover, u.username AS owner,
         (SELECT COUNT(*) FROM members m WHERE m.room_id = r.id) AS members,
         (SELECT COUNT(*) FROM space_reports s WHERE s.room_id = r.id AND s.done IS NULL) AS reports
-        FROM rooms r JOIN users u ON u.id = r.owner WHERE r.space IS NOT NULL ORDER BY reports DESC, r.id DESC`).all()
+        FROM rooms r JOIN users u ON u.id = r.owner WHERE r.space IS NOT NULL AND r.official IS NULL ORDER BY reports DESC, r.id DESC`).all()
         .filter((s) => !term || s.name.toLowerCase().includes(term)).slice(0, 100);
       return send(res, 200, { spaces });
     }

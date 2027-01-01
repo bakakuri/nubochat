@@ -71,7 +71,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
   const isMuted = (userId, chat) => !!q('SELECT 1 FROM chat_prefs WHERE user_id = ? AND chat = ? AND muted IS NOT NULL').get(userId, chat);
 
   // ---- ფაილის ატვირთვა: პირდაპირ დისკზე ----
-  function receive(req, temp) {
+  function receive(req, temp, max = FILE_MAX, tooBig = 'ფაილი 25 MB-ზე დიდია') {
     return new Promise((resolve, reject) => {
       const out = fs.createWriteStream(temp);
       let size = 0;
@@ -81,7 +81,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
         if (out.destroyed) return;
         if (size < 12) head.push(chunk.subarray(0, 12));
         size += chunk.length;
-        if (size > FILE_MAX) return fail(new Fail(413, 'ფაილი 25 MB-ზე დიდია'));
+        if (size > max) return fail(new Fail(413, tooBig));
         if (!out.write(chunk)) { req.pause(); out.once('drain', () => req.resume()); }
       });
       req.on('end', () => { if (!out.destroyed) out.end(() => resolve({ size, head: Buffer.concat(head) })); });
@@ -196,5 +196,5 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
     return false;
   }
 
-  return { handle, presence, status, prefs, isMuted, removeAttachment, prune, REACTIONS };
+  return { handle, receive, presence, status, prefs, isMuted, removeAttachment, prune, REACTIONS };
 };

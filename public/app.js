@@ -964,8 +964,14 @@ async function chatScreen(id, peerId, isGroup) {
       unpin.hidden = myRole < 2;
       if (pinned) pinLabel.replaceChildren(el('b', {}, pinned.name), ` ${quoteText({ kind: pinned.kind, body: pinned.body })}`);
       pic.replaceChildren(face({ id: peerId, name: data.group.name, grp: true, space: data.group.space, cover: data.group.cover, faces: data.members.filter((u) => u.id !== me.id).slice(0, 2) }));
-      title.textContent = data.group.name;
-      plain = t('წევრები: {n} · ინფორმაცია', { n: data.members.length });
+      if (data.group.official) {
+        pic.replaceChildren(el('span', { className: 'chanpic', 'aria-hidden': 'true' }, data.group.emoji));
+        title.textContent = t(data.group.name);
+        plain = t('წევრები ({n})', { n: data.members.length });
+      } else {
+        title.textContent = data.group.name;
+        plain = t('წევრები: {n} · ინფორმაცია', { n: data.members.length });
+      }
     } else {
       pic.replaceChildren(avatar(data.user));
       title.textContent = data.user.name;
@@ -983,8 +989,11 @@ async function chatScreen(id, peerId, isGroup) {
   const muteItem = () => [[muted ? t('ხმის ჩართვა') : t('ხმის გათიშვა'), () => chatPrefs({ with: peerId }, { muted: !muted })
     .then((p) => { muted = p.muted; }).catch((e) => toast(e.message))]];
   head(info);
-  app.replaceChildren(el('div', { className: 'chathead' }, back(), pic,
-    el(isGroup ? 'a' : 'div', { className: 'whois', ...(isGroup ? { href: `#/groupinfo/${peerId}` } : {}) }, el('div', {}, title, sub), isGroup ? icon('next') : null),
+  // Nubo-ს არხს ინფო გვერდი არ აქვს და უკან თავის სივრცეში ბრუნდება.
+  const official = isGroup ? info.group.official : null;
+  const linked = isGroup && !official;
+  app.replaceChildren(el('div', { className: 'chathead' }, back(official ? (official.startsWith('l:') ? '#/nubo/lang' : '#/nubo/lounge') : '#/'), pic,
+    el(linked ? 'a' : 'div', { className: 'whois', ...(linked ? { href: `#/groupinfo/${peerId}` } : {}) }, el('div', {}, title, sub), linked ? icon('next') : null),
     ...(isGroup || info.blocked ? [] : callButtons(info.user)),
     ...(isGroup ? [] : [el('button', { type: 'button', className: 'callmini', 'aria-label': t('მენიუ'), onclick: () => userMenu(info.user, info.blocked, () => render(), muteItem()) }, icon('more'))])),
   pinBar, scroller, upBar, replyBar, editBar, ...(info.blocked ? [el('div', { className: 'blockbar' }, el('span', {}, t('ეს ადამიანი დაბლოკილი გყავს.')),
@@ -1095,7 +1104,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(cinema|film|lang|lounge)/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
@@ -1109,6 +1118,7 @@ async function render() {
   const route = /^#\/(chat|group|groupinfo)\/(\d+)$/.exec(location.hash);
   const waiting = added ? added[1] : ['', '#', '#/'].includes(location.hash) ? pendingAdd.get() : null;
   const spacePage = /^#\/space\/(\d+)$/.exec(location.hash);
+  const own = /^#\/nubo\/(video|cinema|film|lang|lounge)(?:\/([a-z0-9]+))?$/.exec(location.hash);
   const code = invited ? invited[1] : ['', '#', '#/'].includes(location.hash) ? pendingSpace.get() : null;
   try {
     if (waiting) return await addScreen(id, waiting);
@@ -1119,6 +1129,7 @@ async function render() {
     else if (location.hash === '#/new') searchScreen(id);
     else if (location.hash === '#/newgroup') newGroupScreen(id);
     else if (location.hash === '#/spaces') await spacesScreen(id);
+    else if (own) await nuboScreen(id, own[1], own[2]);
     else if (location.hash === '#/calls') await callsScreen(id);
     else if (location.hash === '#/map') await mapScreen(id);
     else if (location.hash === '#/ai') aiScreen();

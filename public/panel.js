@@ -27,7 +27,16 @@ async function adminScreen(id) {
     t('„{name}“ წერილებთან ერთად სამუდამოდ წაიშლება.', { name: r.name }));
   async function reports() {
     const { reports: list, spaces: rooms } = await api('/api/admin/reports');
-    if (!list.length && !rooms.length) return [el('p', { className: 'nothing' }, t('ახალი საჩივარი არ არის.'))];
+    const { reports: clips } = await api('/api/nubo/reports');
+    const videoReports = clips.map((r) => el('div', { className: 'report' },
+      el('div', { className: 'rhead' }, el('b', {}, reasonName(r.reason)), el('small', {}, when(r.created))),
+      el('p', {}, `@${r.reporter} → ${t('ვიდეო')} · @${r.author}`),
+      r.caption ? el('blockquote', {}, r.caption) : null,
+      el('div', { className: 'actions' },
+        button('დახურვა', () => act('/api/nubo/reports/done', { id: r.id })),
+        button('ვიდეოს ნახვა', () => { location.hash = `#/nubo/video/${r.video}`; }),
+        button('ვიდეოს წაშლა', () => sheet([[t('დიახ, წაიშალოს'), () => act('/api/nubo/videos/delete', { id: r.video }).catch((e) => toast(e.message)), true]]), true))));
+    if (!list.length && !rooms.length && !clips.length) return [el('p', { className: 'nothing' }, t('ახალი საჩივარი არ არის.'))];
     const spaceReports = rooms.map((r) => el('div', { className: 'report' },
       el('div', { className: 'rhead' }, el('b', {}, reasonName(r.reason)), el('small', {}, when(r.created))),
       el('p', {}, `@${r.reporter} → ${t('სივრცე')} „${r.name}“`),
@@ -35,7 +44,7 @@ async function adminScreen(id) {
         button('დახურვა', () => act('/api/admin/space-report', { id: r.id })),
         button('სივრცის ნახვა', () => { location.hash = `#/space/${r.room}`; }),
         button('სივრცის წაშლა', () => removeSpace(r), true))));
-    return [...spaceReports, ...list.map((r) => {
+    return [...videoReports, ...spaceReports, ...list.map((r) => {
       const u = { id: r.target, username: r.username };
       return el('div', { className: 'report' },
         el('div', { className: 'rhead' }, el('b', {}, reasonName(r.reason)), el('small', {}, when(r.created))),

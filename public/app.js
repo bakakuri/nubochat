@@ -583,7 +583,7 @@ async function groupInfoScreen(id, groupId) {
   } });
   const paintMute = () => mute.replaceChildren(icon('quiet'), el('span', {}, muted ? t('ხმის ჩართვა') : t('ხმის გათიშვა')));
   const heading = head.querySelector('h1');
-  app.replaceChildren(head, body, mute, leave);
+  app.replaceChildren(head, body, el('div', { className: 'spacefoot' }, mute, leave));
   let search = null;
   async function remove(user) {
     try {

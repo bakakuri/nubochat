@@ -23,7 +23,8 @@ function send(token, data, ttl) {
   // შეწყვეტილი ზარი მოგვიანებით აღარ უნდა დარეკოს.
   if (data.type === 'call-end') items = items.filter((i) => !(i.data.type === 'call' && i.data.call === data.call));
   recent.set(token, [...items, item].slice(-KEEP));
-  live.get(token)?.write(line(item));
+  const open = live.get(token);
+  if (open && !open.writableEnded) open.write(line(item));
 }
 
 // last: რაც ტელეფონმა უკვე მიიღო. seen(): ბოლოს როდის იყო დაკავშირებული.
@@ -34,7 +35,7 @@ function listen(token, req, res, last, seen) {
   res.write(': ok\n\n');
   for (const item of fresh(token)) if (item.id > last) res.write(line(item));
   seen();
-  const ping = setInterval(() => { res.write(': ping\n\n'); seen(); }, PING);
+  const ping = setInterval(() => { if (res.writableEnded) return; res.write(': ping\n\n'); seen(); }, PING);
   ping.unref();
   res.on('close', () => { clearInterval(ping); if (live.get(token) === res) live.delete(token); });
 }

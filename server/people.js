@@ -84,7 +84,7 @@ module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, data, ph
     const open = may(me, u.id);
     const info = row(u.id);
     const out = { user: { id: u.id, username: u.username, name: u.name, avatar: u.avatar }, closed: u.closed ? 1 : 0, open,
-      blocked: !self && safety.hasBlocked(me.id, u.id), km: null, profile: null, album: [], located: info?.lat != null };
+      blocked: !self && safety.hasBlocked(me.id, u.id), km: null, profile: null, album: [], located: self && info?.lat != null };
     if (!self) out.status = extras.status(u.id, me.id);
     if (!open) return out;
     out.km = self ? null : rough(km(row(me.id), info));

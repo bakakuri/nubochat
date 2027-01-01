@@ -82,7 +82,7 @@ const ago = (when) => {
 };
 
 async function mapScreen(id) {
-  const map = cityMap({ lang, onError: () => toast(t('რუკა ვერ ჩაიტვირთა. შეამოწმე ინტერნეტი.')) });
+  const map = cityMap({ lang, onError: () => id === renderId && toast(t('რუკა ვერ ჩაიტვირთა. შეამოწმე ინტერნეტი.')) });
   try {
     const saved = JSON.parse(localStorage.getItem(VIEW_KEY));
     if (Number.isFinite(saved?.lat) && Number.isFinite(saved?.lon)) map.go(saved.lat, saved.lon, saved.zoom || 17);

@@ -1,6 +1,7 @@
 'use strict';
 // Nubo სერვერი: რეგისტრაცია, პირადი და ჯგუფური ჩატი, ფოტო, ხმოვანი. გარე ბიბლიოთეკების გარეშე.
 const http = require('node:http');
+const { pipeline } = require('node:stream');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -124,12 +125,13 @@ setInterval(() => {
 // ---- პირდაპირი განახლებები (Server-Sent Events) ----
 const streams = new Map(); // userId -> Set<{res, token}>
 function push(userId, event, data) {
-  for (const s of streams.get(userId) || []) s.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  // დახურულ კავშირში ჩაწერა (გასვლა ნელ ინტერნეტზე) მთელ სერვერს აჩერებდა.
+  for (const s of streams.get(userId) || []) if (!s.res.writableEnded) s.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 // გაუქმებული სესიის (მაგ. ადმინისტრატორის დაბლოკვა) კავშირი იხურება.
 setInterval(() => {
   const alive = q('SELECT 1 FROM sessions WHERE token = ?');
-  for (const set of streams.values()) for (const s of set) { if (alive.get(s.token)) s.res.write(': ping\n\n'); else s.res.end(); }
+  for (const set of streams.values()) for (const s of set) { if (s.res.writableEnded) continue; if (alive.get(s.token)) s.res.write(': ping\n\n'); else s.res.end(); }
 }, 25000).unref();
 
 // ---- დამხმარეები ----
@@ -353,7 +355,8 @@ function sendFile(req, res, file, extra = {}) {
     if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
     res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
   } else res.writeHead(200, { ...headers, 'Content-Length': size });
-  return fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+  // pipeline ხურავს ფაილს მაშინაც, როცა გადმოწერა შუაში გაწყდება (pipe ღიად ტოვებდა).
+  return pipeline(fs.createReadStream(file, { start, end }), res, () => {});
 }
 
 // წერილის წაშლა ყველასთვის (ავტორი, სივრცის მოდერატორი ან ადმინი).
@@ -879,6 +882,7 @@ const files = new Map(fs.readdirSync(PUBLIC).filter((f) => TYPES[path.extname(f)
 files.set('/', files.get('/index.html'));
 
 const server = http.createServer(async (req, res) => {
+  res.on('error', () => {}); // გაწყვეტილი კავშირი სერვერს არ უნდა აჩერებდეს
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: blob: https://i.ytimg.com https://archive.org https://*.archive.org; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://archive.org; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");

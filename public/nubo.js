@@ -1,6 +1,6 @@
 'use strict';
-// ---- Nubo-ს საკუთარი სივრცეები: ვიდეო, ფილმები, უცხო ენები, საერთო ჩატი, თამაშები ----
-const NUBO_SPACES = [['video', '🎬', 'ვიდეოები'], ['cinema', '🍿', 'ფილმები'], ['lang', '🌍', 'უცხო ენები'], ['lounge', '💬', 'საერთო ჩატი'], ['games', '🎲', 'თამაშები']];
+// ---- Nubo-ს საკუთარი სივრცეები: ვიდეო, ფილმები, მუსიკა, უცხო ენები, საერთო ჩატი, თამაშები ----
+const NUBO_SPACES = [['video', '🎬', 'ვიდეოები'], ['cinema', '🍿', 'ფილმები'], ['music', '🎵', 'მუსიკა'], ['lang', '🌍', 'უცხო ენები'], ['lounge', '💬', 'საერთო ჩატი'], ['games', '🎲', 'თამაშები']];
 const nuboPost = (path, body) => api(`/api/nubo/${path}`, { method: 'POST', body });
 const nuboRun = (fn) => async () => { try { await fn(); } catch (e) { toast(e.message); } };
 const openChannel = async (channelId) => {

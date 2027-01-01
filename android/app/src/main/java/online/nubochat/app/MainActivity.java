@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     static volatile boolean visible;
 
     private WebView web;
+    private java.util.function.Consumer<String> remote;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest mediaRequest;
     private GeolocationPermissions.Callback geoCallback;
@@ -184,6 +185,9 @@ public class MainActivity extends Activity {
         });
 
         web.addJavascriptInterface(new Bridge(), "NuboNative");
+        // მუსიკის შეტყობინების და ყურსასმენის ღილაკები საიტის პლეერს.
+        remote = name -> web.evaluateJavascript("window.nuboMusic && window.nuboMusic('" + name + "')", null);
+        MusicService.listener = remote;
         if (DirectService.on(this)) DirectService.start(this); // ტელეფონმა თუ გათიშა, ისევ ჩაირთოს
 
         String chat = chatFrom(getIntent());
@@ -397,6 +401,13 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> openPhoneSettings(which));
         }
 
+        // რა უკრავს: ცარიელი — პლეერი დაიხურა.
+        @JavascriptInterface
+        public void music(String json) {
+            if (json == null || json.length() > 300_000) return;
+            runOnUiThread(() -> MusicService.update(getApplicationContext(), json));
+        }
+
         // ჩატი წაკითხულია: მისი შეტყობინება ქრება.
         @JavascriptInterface
         public void read(String chat) {
@@ -515,7 +526,18 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (fullView != null) leaveFullScreen();
         else if (web.canGoBack()) web.goBack();
+        else if (MusicService.active()) moveTaskToBack(true); // მუსიკა უკრავს: აპი იმალება და არა იხურება
         else super.onBackPressed();
+    }
+
+    // აპი დაიხურა: საიტთან ერთად მუსიკაც ითიშება.
+    @Override
+    protected void onDestroy() {
+        if (MusicService.listener == remote) {
+            MusicService.listener = null;
+            MusicService.update(getApplicationContext(), "");
+        }
+        super.onDestroy();
     }
 
     @Override

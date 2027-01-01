@@ -3,7 +3,7 @@
 let nuboTab = 'films';
 
 async function nuboAdmin(body, alive) {
-  const TABS = [['films', 'კინო'], ['collections', 'კოლექციები'], ['channels', 'არხები'], ['videos', 'ვიდეოები'], ['shown', 'რა ჩანს']];
+  const TABS = [['films', 'კინო'], ['music', 'მუსიკა'], ['collections', 'კოლექციები'], ['channels', 'არხები'], ['videos', 'ვიდეოები'], ['shown', 'რა ჩანს']];
   const content = el('div', { className: 'nuboadmin' });
   const tabs = TABS.map(([key, label]) => el('button', { type: 'button', onclick: () => { nuboTab = key; show().catch((e) => toast(e.message)); } }, t(label)));
   body.replaceChildren(el('div', { className: 'subtabs', role: 'group' }, ...tabs), content);
@@ -80,6 +80,82 @@ async function nuboAdmin(body, alive) {
     return [el('div', { className: 'adadd' }, addButton('ფილმი', () => filmForm('film')), addButton('სერიალი', () => filmForm('series'))),
       ...(data.films.length ? data.films.map((f) => row(artwork(f, 'adthumb'), `${f.top ? '★ ' : ''}${f.title}`, `${kindName(f)}${filmMeta(f) ? ` · ${filmMeta(f)}` : ''}`,
         () => filmMenu(f))) : [none('ფილმი ჯერ არ არის.')])];
+  }
+
+  // ---- მუსიკა ----
+  const GENRES = ['ქართული', 'მშვიდი', 'ცოცხალი', 'პოპი', 'როკი', 'ჯაზი', 'კლასიკა', 'ფოლკი', 'ჰიპ-ჰოპი', 'ელექტრო'];
+  const genreField = (value) => {
+    const input = field('ჟანრი ან განწყობა', { maxLength: 40, value: value || '' });
+    input.setAttribute('list', 'genres');
+    return [input, el('datalist', { id: 'genres' }, ...GENRES.map((g) => el('option', { value: g })))];
+  };
+  // ხანგრძლივობას ბრაუზერი თვითონ კითხულობს ფაილიდან.
+  const seconds = (file) => new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const probe = new Audio();
+    const done = (n) => { URL.revokeObjectURL(url); resolve(Number.isFinite(n) ? Math.round(n) : 0); };
+    probe.onloadedmetadata = () => done(probe.duration);
+    probe.onerror = () => done(0);
+    probe.preload = 'metadata';
+    probe.src = url;
+  });
+  async function sendSongs(files, info, cover) {
+    const picture = cover ? await shrink(cover, 800) : null;
+    for (const file of files) {
+      let title = file.name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/_+/g, ' ').trim() || t('უსახელო');
+      let { artist } = info;
+      // „არტისტი - სიმღერა.mp3“ თავისით იყოფა.
+      const split = !artist && /^(.+?)\s+[-–—]\s+(.+)$/.exec(title);
+      if (split) [, artist, title] = split;
+      const job = upJob(file, { label: title, mark: 'music' });
+      try {
+        const query = new URLSearchParams({ title, artist, album: info.album, genre: info.genre, dur: String(await seconds(file)) });
+        const data = await job.send(`/api/nubo/music/tracks?${query}`, file);
+        if (data && picture && !data.track.cover) await api(`/api/nubo/music/tracks/cover?id=${data.track.id}`, { method: 'POST', raw: picture });
+      } catch (e) { toast(e.message); }
+    }
+  }
+  function songsForm() {
+    const files = el('input', { type: 'file', className: 'field', accept: 'audio/*,.mp3,.m4a,.ogg,.flac', multiple: true, required: true, 'aria-label': t('სიმღერის ფაილები') });
+    const artist = field('არტისტი', { maxLength: 120 });
+    const album = field('ალბომი', { maxLength: 120 });
+    const [genre, list] = genreField();
+    const cover = el('input', { type: 'file', className: 'field', accept: 'image/*', 'aria-label': t('ყდა (სურათი)') });
+    formSheet([el('p', { className: 'ask' }, t('ატვირთე მხოლოდ შენი, ავტორის ნებართვით ან თავისუფალი ლიცენზიის მუსიკა.')),
+      el('label', { className: 'filelabel' }, t('სიმღერის ფაილები'), files), artist, album, genre, list,
+      el('label', { className: 'filelabel' }, t('ყდა (სურათი)'), cover)], [t('ატვირთვა'), async () => {
+      const chosen = [...files.files];
+      if (!chosen.length) throw new Error(t('აირჩიე ფაილი'));
+      // ფანჯარა იხურება, ატვირთვა კუთხეში გრძელდება.
+      sendSongs(chosen, { artist: artist.value.trim(), album: album.value.trim(), genre: genre.value.trim() }, cover.files[0])
+        .then(() => { if (alive()) show(); }).catch((e) => toast(e.message));
+    }]);
+  }
+  function songForm(song) {
+    const title = field('სიმღერის სახელი', { maxLength: 120, required: true, value: song.title });
+    const artist = field('არტისტი', { maxLength: 120, value: song.artist });
+    const album = field('ალბომი', { maxLength: 120, value: song.album });
+    const [genre, list] = genreField(song.genre);
+    formSheet([el('p', { className: 'ask' }, t('რედაქტირება')), title, artist, album, genre, list], [t('შენახვა'), async () => {
+      await nuboPost('music/tracks/edit', { id: song.id, title: title.value, artist: artist.value, album: album.value, genre: genre.value });
+      await show();
+    }]);
+  }
+  function songMenu(song) {
+    const picker = pickImage(async (blob) => { await api(`/api/nubo/music/tracks/cover?id=${song.id}`, { method: 'POST', raw: blob }); await show(); });
+    sheet([
+      [t('რედაქტირება'), () => songForm(song)],
+      [t('ყდის ატვირთვა'), () => picker.click()],
+      [t(song.featured ? 'დღის რჩევიდან მოხსნა' : 'დღის რჩევად დაყენება'), run(() => act('music/tracks/edit', { id: song.id, featured: !song.featured }))],
+      [t('მოსმენა'), () => { location.hash = `#/nubo/music/t/${song.id}`; }],
+      [t('წაშლა'), () => remove(song.title, () => act('music/tracks/delete', { id: song.id })), true],
+    ], song.title);
+  }
+  async function music() {
+    const data = await api('/api/nubo/music');
+    return [addButton('სიმღერების ატვირთვა', songsForm),
+      ...(data.tracks.length ? data.tracks.map((s) => row(s.cover ? el('img', { className: 'adthumb', src: `/api/nubo/music/cover/${s.cover}`, alt: '' }) : emoji('🎵'),
+        `${s.featured ? '★ ' : ''}${s.title}`, [s.artist, s.album, s.genre && t(s.genre)].filter(Boolean).join(' · '), () => songMenu(s))) : [none('სიმღერა ჯერ არ არის.')])];
   }
 
   // ---- კოლექციები ----
@@ -161,7 +237,7 @@ async function nuboAdmin(body, alive) {
   async function show() {
     const tab = nuboTab;
     tabs.forEach((b, i) => { const on = TABS[i][0] === tab; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', String(on)); });
-    const nodes = await { films, collections, channels, videos, shown }[tab]();
+    const nodes = await { films, music, collections, channels, videos, shown }[tab]();
     if (alive() && tab === nuboTab) content.replaceChildren(...nodes);
   }
   await show();

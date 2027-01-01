@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const musicModule = require('./music');
 
 const VIDEO_MAX = 40 * 1024 * 1024;
 const VIDEOS_TOTAL = 5 * 1024 * 1024 * 1024; // ყველა ვიდეო ერთად
@@ -89,7 +90,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
   for (const c of PRACTICE) if (!q('SELECT 1 FROM rooms WHERE official = ?').get(c[0])) createChannel(...c);
 
   // ---- რა ჩანს: ადმინი მართავს ----
-  const SPACES = ['video', 'cinema', 'lang', 'lounge', 'games'];
+  const SPACES = ['video', 'cinema', 'music', 'lang', 'lounge', 'games'];
   const setting = (key) => q('SELECT value FROM nubo_settings WHERE key = ?').get(key)?.value;
   const hidden = () => SPACES.filter((s) => setting(`hide:${s}`) === '1');
   const uploadsOpen = () => setting('uploads') === '1'; // ნაგულისხმევად ვიდეოს მხოლოდ ადმინი ტვირთავს
@@ -188,8 +189,12 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
     return r;
   };
 
+  const music = musicModule({ db, q, Fail, limit, push, send, readJson, readBody, data, safety, receive, sendFile, imageType, saveFile, removeFile, photos,
+    isAdmin, needAdmin, needOpen });
+
   async function handle(route, req, res, url, me) {
     if (!url.pathname.startsWith('/api/nubo/')) return false;
+    if (url.pathname === '/api/nubo/music' || url.pathname.startsWith('/api/nubo/music/')) return music.handle(route, req, res, url, me);
     const media = req.method === 'GET' && /^\/api\/nubo\/media\/([a-f0-9]{32}\.(mp4|webm))$/.exec(url.pathname);
     if (media) {
       if (!q('SELECT 1 FROM videos WHERE file = ?').get(media[1])) throw new Fail(404, 'ვერ მოიძებნა');
@@ -448,6 +453,7 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
 
   // ანგარიშის წაშლა: ვიდეოები, მოწონებები, კომენტარები და სწავლის პროგრესი.
   function forget(userId) {
+    music.forget(userId);
     for (const v of q('SELECT id, file FROM videos WHERE user_id = ?').all(userId)) removeVideo(v);
     for (const table of ['video_likes', 'video_comments', 'learned', 'watched']) q(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
     q('DELETE FROM video_reports WHERE reporter = ?').run(userId);

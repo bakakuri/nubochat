@@ -82,7 +82,7 @@ const avatar = (u, small) => el('div', { className: `av c${u.id % 5}${small ? ' 
   u.avatar ? el('img', { src: `/api/avatars/${u.avatar}`, alt: '' }) : [...u.name][0].toUpperCase());
 const duration = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const preview = (m) => (m.deleted ? t('წაშლილი შეტყობინება') : m.photo ? t('ფოტო') : m.voice ? t('ხმოვანი')
-  : m.round ? t('ვიდეო შეტყობინება') : m.lat != null ? t('მდებარეობა') : m.file ? (isVideo(m.file) ? t('ვიდეო') : m.file_name) : m.body);
+  : m.round ? t('ვიდეო შეტყობინება') : m.lat != null ? t('მდებარეობა') : m.file ? (isVideo(m.file) ? t('ვიდეო') : m.file_name) : Music.preview(m.body));
 // Intl-ს ქართული ყველა მოწყობილობაზე არ აქვს, ამიტომ დროსა და თარიღს თვითონ ვაწყობთ.
 const two = (n) => String(n).padStart(2, '0');
 const time = (ts) => { const d = new Date(ts); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
@@ -245,6 +245,7 @@ function voiceNode(m) {
     }
     stopPlayer();
     const audio = new Audio(`/api/voice/${m.voice}`);
+    Music.pause();
     const mine = player = { audio, name: m.voice, paint };
     const update = () => player === mine && mine.paint(!audio.paused, audio.currentTime);
     audio.addEventListener('timeupdate', update);
@@ -699,7 +700,7 @@ async function chatScreen(id, peerId, isGroup) {
       : m.lat != null ? locationNode(m)
       : m.file ? fileNode(m, () => { if (bottom.stuck) toBottom(); })
       : m.poll ? el('div', { className: 'pollbox' }, el('b', {}, `📊 ${m.body}`), pollFor(m))
-      : m.body;
+      : Music.card(m.body) || m.body;
     const media = !m.deleted && (m.photo || m.lat != null || (m.file && isVideo(m.file)));
     const card = el('div', { className: `bubble${mine ? ' me' : ''}${media ? ' media' : ''}${!m.deleted && m.round ? ' rounded' : ''}` },
       isGroup && !mine ? el('div', { className: `who t${m.sender % 5}` }, m.sender_name) : null,
@@ -1337,9 +1338,11 @@ async function render() {
   view.leave?.();
   view = {};
   document.querySelector('.shade')?.remove();
-  if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
+  if (!me) { hangUp(); stopWatching(); shareStore.set(0); Music.stop(); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin', '#/notify', '#/people', '#/anketa', '#/settings'].includes(location.hash) || /^#\/u\/\d+$/.test(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin', '#/notify', '#/people', '#/anketa', '#/settings'].includes(location.hash) || /^#\/u\/\d+$/.test(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games|music)/.test(location.hash)));
+  // უინტერნეტოდ გახსნილ აპში მხოლოდ შენახული მუსიკაა.
+  if (!me && Music.isOffline()) return Music.offlineScreen();
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
@@ -1355,6 +1358,7 @@ async function render() {
   const spacePage = /^#\/space\/(\d+)$/.exec(location.hash);
   const userPage = /^#\/u\/(\d+)$/.exec(location.hash);
   const own = /^#\/nubo\/(video|cinema|film|collection|lang|lounge|games)(?:\/([a-z0-9]+))?$/.exec(location.hash);
+  const tune = /^#\/nubo\/music(?:\/(.*))?$/.exec(location.hash);
   const code = invited ? invited[1] : ['', '#', '#/'].includes(location.hash) ? pendingSpace.get() : null;
   try {
     if (waiting) return await addScreen(id, waiting);
@@ -1367,6 +1371,7 @@ async function render() {
     else if (location.hash === '#/archive') await archiveScreen(id);
     else if (location.hash === '#/newgroup') newGroupScreen(id);
     else if (location.hash === '#/spaces') await spacesScreen(id);
+    else if (tune) await Music.screen(id, tune[1] || '');
     else if (own) await nuboScreen(id, own[1], own[2]);
     else if (location.hash === '#/calls') await callsScreen(id);
     else if (location.hash === '#/notify') await notifyScreen(id);
@@ -1403,6 +1408,7 @@ function connect() {
   let opened = false;
   events.onopen = () => { if (opened) { view.refresh?.()?.catch(() => {}); Motion.load(); } opened = true; };
   events.addEventListener('design', (e) => Motion.apply(JSON.parse(e.data)));
+  events.addEventListener('together', (e) => Music.together(JSON.parse(e.data)));
   for (const [name, handler] of [['message', 'onMessage'], ['update', 'onUpdate'], ['read', 'onRead'], ['group', 'onGroup'], ['location', 'onLocation'], ['typing', 'onTyping'], ['presence', 'onPresence']]) {
     events.addEventListener(name, (e) => view[handler]?.(JSON.parse(e.data))?.catch(() => {}));
   }
@@ -1461,7 +1467,7 @@ document.addEventListener('visibilitychange', () => {
 // სხვა ფაილები (სივრცეები, ზარები, რუკა) ჯერ ჩაიტვირთოს.
 addEventListener('DOMContentLoaded', async () => {
   try { me = (await api('/api/me')).user; connect(); enablePush(); }
-  catch (e) { if (e.status !== 401) toast(e.message); }
+  catch (e) { if (!e.status && await Music.offline()) toast(t('ინტერნეტთან კავშირი არ არის')); else if (e.status !== 401) toast(e.message); }
   await render();
   answerFromPhone(window.NuboNative?.pending?.()); // აპი ზარზე პასუხისთვის გაიხსნა
 });

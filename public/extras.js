@@ -29,7 +29,7 @@ function toggleSwitch(on, label, change) {
 const isVideo = (name) => !!name && !name.endsWith('.bin');
 const sizeLabel = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const quoteText = (r) => (r.kind === 'deleted' ? t('წაშლილი შეტყობინება') : r.kind === 'photo' ? t('ფოტო') : r.kind === 'voice' ? t('ხმოვანი')
-  : r.kind === 'video' ? t('ვიდეო') : r.kind === 'round' ? t('ვიდეო შეტყობინება') : r.kind === 'location' ? t('მდებარეობა') : r.body);
+  : r.kind === 'video' ? t('ვიდეო') : r.kind === 'round' ? t('ვიდეო შეტყობინება') : r.kind === 'location' ? t('მდებარეობა') : Music.preview(r.body));
 const msgKind = (m) => (m.deleted ? 'deleted' : m.photo ? 'photo' : m.voice ? 'voice' : m.round ? 'round' : m.lat != null ? 'location' : m.file ? (isVideo(m.file) ? 'video' : 'file') : 'text');
 function quoteNode(m, jump) {
   if (!m.reply || m.deleted) return null;

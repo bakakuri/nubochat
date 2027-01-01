@@ -7,10 +7,10 @@ const cancelUploads = () => [...uploads].forEach((job) => job.cancel());
 
 // source: ასატვირთი ფაილი (ქოვერის სურათისთვის). go: სად დაბრუნდეს შეხებაზე.
 // keepError: false — შეცდომისას ქოვერი ქრება (გამომძახებელი თვითონ აჩვენებს).
-function upJob(source, { label = '', go = location.hash, keepError = true } = {}) {
+function upJob(source, { label = '', go = location.hash, keepError = true, mark } = {}) {
   const type = source?.type || '';
   const url = /^(image|video)\//.test(type) ? URL.createObjectURL(source) : null;
-  const pic = !url ? icon(type.startsWith('audio/') ? 'mic' : 'doc')
+  const pic = !url ? icon(mark || (type.startsWith('audio/') ? 'mic' : 'doc'))
     : type.startsWith('image/') ? el('img', { src: url, alt: '' }) : el('video', { src: `${url}#t=0.1`, muted: true, preload: 'metadata', playsInline: true });
   const percent = el('b', {}, '…');
   const fill = el('i');

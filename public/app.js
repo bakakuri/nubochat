@@ -443,20 +443,14 @@ async function chatsScreen(id) {
   const friends = el('div', { className: 'friends' });
   const list = el('div', { className: 'chatlist' });
   const row = (c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return swipeRow(c, node, load); };
-  const search = globalSearch(id, { chats: () => chats, chatRow: row, changed: (open) => {
-    toggle.setAttribute('aria-expanded', String(open));
-    friends.classList.toggle('away', open);
-    folder.classList.toggle('away', open);
-    list.hidden = open;
-  } });
-  const scroller = el('div', { className: 'scroll withfab' }, pull, folder, friends, list, search.results);
-  pullDown(scroller, pull, () => { if (!shelf && !search.open) { shelf = true; paint(); } });
-  const toggle = el('button', { type: 'button', className: 'tool', 'aria-label': t('ძებნა'), 'aria-expanded': 'false', onclick: () => search.toggle() }, icon('search'));
+  const scroller = el('div', { className: 'scroll withfab' }, pull, folder, friends, list);
+  pullDown(scroller, pull, () => { if (!shelf) { shelf = true; paint(); } });
+  const toggle = el('button', { type: 'button', className: 'tool', 'aria-label': t('ძებნა'), onclick: () => { lastSearch = null; location.hash = '#/search'; } }, icon('search'));
   const empty = el('div', { className: 'empty' }, el('img', { src: '/plane.webp', alt: '' }),
     el('p', {}, t('ჯერ ჩატი არ გაქვს. დააჭირე +-ს და მოძებნე მეგობარი მომხმარებლის სახელით.')), el('a', { className: 'primary pill', href: '#/new' }, t('ახალი ჩატი')));
   app.replaceChildren(
     appbar(toggle, el('a', { href: '#/new', className: 'tool accent', 'aria-label': t('ახალი ჩატი') }, icon('plus'))),
-    search.input, search.strip, scroller, aiButton(), nav('chats'));
+    scroller, aiButton(), nav('chats'));
 
   function paint() {
     // მეგობრების რიგი: ბოლო პირადი ჩატები, ფერადი რგოლი = წაუკითხავი.
@@ -469,7 +463,6 @@ async function chatsScreen(id) {
       el('div', { className: 'mid' }, el('b', {}, t('არქივი')), el('span', {}, t('ჩატები: {n}', { n: stored.length }))), icon('next'));
     // სერვერი უკვე ბოლო წერილის ან ზარის მიხედვით ალაგებს (დაპინული თავშია).
     list.replaceChildren(...(chats.length ? chats.map(row) : stored.length ? [] : [empty]));
-    search.paint();
   }
   async function load() {
     const data = await api('/api/chats');
@@ -481,7 +474,6 @@ async function chatsScreen(id) {
   let pending = 0;
   const soon = () => { clearTimeout(pending); pending = setTimeout(() => load().catch(() => {}), 300); };
   view = { onMessage: load, onUpdate: load, onRead: load, onGroup: load, onPresence: soon, onCallEnd: soon, refresh: load };
-  search.restore();
   await load();
 }
 
@@ -1361,7 +1353,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); stopWatching(); shareStore.set(0); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin'].includes(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/nubo\/(lang|lounge|cinema|film|collection|games)/.test(location.hash)));
   if (me && newCode) return codeScreen();
   if (location.hash === '#/privacy') return privacyScreen();
   const added = /^#\/add\/([a-z0-9_]{3,24})$/.exec(location.hash);
@@ -1384,6 +1376,7 @@ async function render() {
     if (route?.[1] === 'groupinfo') await groupInfoScreen(id, Number(route[2]));
     else if (route) await chatScreen(id, Number(route[2]), route[1] === 'group');
     else if (location.hash === '#/new') searchScreen(id);
+    else if (location.hash === '#/search') await findScreen(id);
     else if (location.hash === '#/archive') await archiveScreen(id);
     else if (location.hash === '#/newgroup') newGroupScreen(id);
     else if (location.hash === '#/spaces') await spacesScreen(id);

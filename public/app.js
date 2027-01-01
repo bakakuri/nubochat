@@ -55,6 +55,7 @@ const ICONS = {
   moon: 'M20 14A8 8 0 1110 4a7 7 0 0010 10z',
   crown: 'M4 18h16M4 18L3 8l5 4 4-7 4 7 5-4-1 10',
   spark: 'M12 3l2.2 6.3L20.5 12l-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.2z',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM10 3h4l.5 2.5 1.8 1 2.4-.9 2 3.5-1.9 1.7v2.4l1.9 1.7-2 3.5-2.4-.9-1.8 1L14 21h-4l-.5-2.5-1.8-1-2.4.9-2-3.5 1.9-1.7v-2.4L3.3 9.1l2-3.5 2.4.9 1.8-1z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
   bell: 'M6 16v-5a6 6 0 1112 0v5l2 2H4zM10 21a2 2 0 004 0',
@@ -1299,7 +1300,7 @@ async function chatScreen(id, peerId, isGroup) {
 }
 
 // ---- პროფილი ----
-// პროფილის კბილანას უკან: ყველაფერი, რაც თვითონ პროფილი არ არის.
+// „პარამეტრების“ ღილაკის უკან: ყველაფერი, რაც თვითონ პროფილი არ არის.
 function settingsScreen() {
   const setting = (ic, label, props = {}, extra) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { ...(props.onclick ? { type: 'button' } : {}), ...props, className: `setting ${props.className || ''}` },
     tile(ic), el('span', { className: 'name' }, label), extra === undefined ? icon('next') : extra);

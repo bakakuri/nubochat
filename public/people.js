@@ -158,7 +158,10 @@ async function userScreen(id, userId) {
     sheet([[t('ფოტოს შეცვლა'), () => file.click()], [t('ფოტოს წაშლა'), () => setAvatar({ url: '/api/avatar/remove' }), true]]);
   }
 
-  const actions = self ? el('a', { className: 'primary pill', href: '#/anketa' }, t('ანკეტის შევსება'))
+  const actions = self ? el('div', { className: 'myacts' },
+    el('a', { className: 'primary pill', href: '#/anketa' }, icon('edit'), el('span', {}, t('ანკეტის შევსება'))),
+    el('a', { className: 'pill gear', href: '#/settings' }, icon('gear'), el('span', {}, t('პარამეტრები')),
+      needsSetup() || !me.hasCode ? el('b', { className: 'dot' }) : null))
     : el('div', { className: 'useracts' }, el('a', { className: 'primary pill', href: `#/chat/${u.id}` }, t('მიწერა')),
       ...(data.blocked ? [] : callButtons(u)),
       el('button', { type: 'button', className: 'callmini', 'aria-label': t('მენიუ'), onclick: () => userMenu(u, data.blocked, reload) }, icon('more')));
@@ -175,12 +178,9 @@ async function userScreen(id, userId) {
     ];
   }
   const page = el('div', { className: 'scroll' }, el('div', { className: 'profile userpage' }, head, actions, ...body.filter(Boolean), file));
-  // საკუთარი პროფილი: ზემოთ კბილანა (პარამეტრები); სხვისი: უკან დაბრუნება.
-  if (self) {
-    const gear = el('a', { href: '#/settings', className: 'tool gear', 'aria-label': t('პარამეტრები') }, icon('gear'),
-      needsSetup() || !me.hasCode ? el('b', { className: 'dot' }) : null);
-    app.replaceChildren(appbar(gear), page, nav('profile'));
-  } else app.replaceChildren(el('div', { className: 'subhead' }, goBack, el('h1', {}, t('პროფილი'))), page, nav('chats'));
+  // საკუთარი პროფილი ნავიგაციიდან იხსნება; სხვისი გვერდიდან უკან ბრუნდები.
+  if (self) app.replaceChildren(appbar(), page, nav('profile'));
+  else app.replaceChildren(el('div', { className: 'subhead' }, goBack, el('h1', {}, t('პროფილი'))), page, nav('chats'));
 }
 
 // ---- პროფილის ფოტო ----

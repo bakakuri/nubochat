@@ -47,105 +47,15 @@ function resumeSharing() {
   if (until > Date.now() && !watcher) watchPosition(until);
 }
 
-// ---- ილუსტრირებული ქალაქი ----
-// ეს სანავიგაციო რუკა არაა: ფონი ნახატია, ხოლო ხალხი და ადგილები
-// შენგან ნამდვილი მიმართულებითა და (შეკუმშული) მანძილით დგანან.
-const CITY = { w: 1600, h: 2000, x: 800, y: 1000 };
+// ---- რუკა (ხატავს citymap.js) ----
 const RAD = Math.PI / 180;
+const VIEW_KEY = 'nubo-mapview'; // ბოლოს ნანახი ადგილი, მხოლოდ ამ მოწყობილობაზე
 
 const distance = (a, b) => {
   const h = Math.sin((b.lat - a.lat) * RAD / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin((b.lon - a.lon) * RAD / 2) ** 2;
   return 12742000 * Math.asin(Math.min(1, Math.sqrt(h)));
 };
-const bearing = (a, b) => Math.atan2(
-  Math.sin((b.lon - a.lon) * RAD) * Math.cos(b.lat * RAD),
-  Math.cos(a.lat * RAD) * Math.sin(b.lat * RAD) - Math.sin(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.cos((b.lon - a.lon) * RAD));
 const far = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} ${t('მ')}` : `${m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} ${t('კმ')}`);
-
-// წერტილის ადგილი ქალაქში; დაკავებულ ადგილს გვერდს უვლის.
-function placeAt(angle, radius, taken) {
-  let a = angle;
-  let r = radius;
-  let spot;
-  for (let i = 0; i < 24; i++) {
-    spot = { x: CITY.x + r * Math.sin(a), y: CITY.y - r * Math.cos(a) * 0.85 };
-    if (!taken.some((p) => Math.abs(p.x - spot.x) < 74 && Math.abs(p.y - spot.y) < 88)) break;
-    a += 0.45;
-    r += 9;
-  }
-  taken.push(spot);
-  return spot;
-}
-const ring = (metres) => Math.min(460, 105 + 110 * Math.log10(Math.max(40, metres) / 40));
-
-function cityMap() {
-  const art = el('img', { className: 'city', src: '/map-city.webp', alt: '', draggable: false });
-  const marks = el('div', { className: 'marks' });
-  const box = el('div', { className: 'map' }, art, marks);
-  const map = { box, x: CITY.x, y: CITY.y, s: 1, pins: [] };
-  const clamp = (v, min, max) => (min > max ? (min + max) / 2 : Math.max(min, Math.min(max, v)));
-  const least = () => Math.max(0.45, box.clientWidth / CITY.w, box.clientHeight / CITY.h);
-  map.draw = () => {
-    const w = box.clientWidth;
-    const h = box.clientHeight;
-    if (!w || !h) return;
-    map.s = clamp(map.s, least(), 1.8);
-    map.x = clamp(map.x, w / 2 / map.s, CITY.w - w / 2 / map.s);
-    map.y = clamp(map.y, h / 2 / map.s, CITY.h - h / 2 / map.s);
-    art.style.transform = `translate(${w / 2 - map.x * map.s}px,${h / 2 - map.y * map.s}px) scale(${map.s})`;
-    for (const pin of map.pins) pin.node.style.transform = `translate(${Math.round((pin.x - map.x) * map.s + w / 2)}px,${Math.round((pin.y - map.y) * map.s + h / 2)}px)`;
-  };
-  map.go = (x, y) => { map.x = x; map.y = y; map.draw(); };
-  // ჩემთან ბრუნდება ისე, რომ ხალხი და ადგილები ეკრანზე მოხვდეს; bottom — ქვედა პანელის სიმაღლე.
-  map.home = (bottom = 170) => {
-    const top = 60; // სერვისების ზოლი
-    const w = box.clientWidth;
-    const h = box.clientHeight - top - bottom;
-    let s = 0.82;
-    for (const p of map.pins) {
-      const dx = Math.abs(p.x - CITY.x);
-      const dy = Math.abs(p.y - CITY.y);
-      if (dx) s = Math.min(s, (w / 2 - 44) / dx);
-      if (dy) s = Math.min(s, Math.max(40, h / 2 - 40) / dy);
-    }
-    map.s = Math.max(0.5, s, least());
-    map.go(CITY.x, CITY.y + (bottom - top) / 2 / map.s);
-  };
-  map.zoom = (factor) => { map.s *= factor; map.draw(); };
-  map.setPins = (pins) => {
-    map.pins = pins;
-    marks.replaceChildren(...pins.map((p) => p.node));
-    map.draw();
-  };
-
-  // გადაადგილება ერთი თითით, მასშტაბი ორი თითით ან გორგოლაჭით.
-  const fingers = new Map();
-  let spread = 0;
-  const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-  box.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
-    box.setPointerCapture(e.pointerId);
-    fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (fingers.size === 2) spread = gap();
-  });
-  box.addEventListener('pointermove', (e) => {
-    const last = fingers.get(e.pointerId);
-    if (!last) return;
-    fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (fingers.size === 1) {
-      map.x -= (e.clientX - last[0]) / map.s;
-      map.y -= (e.clientY - last[1]) / map.s;
-      map.draw();
-    } else if (fingers.size === 2 && spread) {
-      const now = gap();
-      map.zoom(now / spread);
-      spread = now;
-    }
-  });
-  for (const name of ['pointerup', 'pointercancel']) box.addEventListener(name, (e) => { fingers.delete(e.pointerId); spread = 0; });
-  box.addEventListener('wheel', (e) => { e.preventDefault(); map.zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
-  return map;
-}
 
 // ახლომახლო სერვისები (OpenStreetMap-ის მონაცემები ჩვენი სერვერის გავლით).
 const SERVICES = [['pharmacy', '💊', 'აფთიაქი'], ['hospital', '🏥', 'ექიმი'], ['police', '👮', 'პოლიცია'], ['atm', '🏧', 'ბანკომატი'],
@@ -160,7 +70,11 @@ const ago = (when) => {
 };
 
 async function mapScreen(id) {
-  const map = cityMap();
+  const map = cityMap({ lang, onError: () => toast(t('რუკა ვერ ჩაიტვირთა. შეამოწმე ინტერნეტი.')) });
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_KEY));
+    if (Number.isFinite(saved?.lat) && Number.isFinite(saved?.lon)) map.go(saved.lat, saved.lon, saved.zoom || 17);
+  } catch { /* პირველი გახსნა */ }
   let data = { mine: null, people: [] };
   let here = null; // საკუთარი წერტილი; სერვერზე მხოლოდ გაზიარებისას იგზავნება
   let service = null; // { kind, list }
@@ -188,25 +102,32 @@ async function mapScreen(id) {
       return null;
     }
   }
-  const step = (label, factor, text) => el('button', { type: 'button', className: 'tool', 'aria-label': t(label), onclick: () => map.zoom(factor) }, text);
-  const home = el('button', { type: 'button', className: 'tool', 'aria-label': t('ჩემი ადგილი'), onclick: async () => { if (await locate()) map.home(); } }, icon('target'));
+  const step = (label, by, text) => el('button', { type: 'button', className: 'tool', 'aria-label': t(label), onclick: () => map.zoomBy(by) }, text);
+  const home = el('button', { type: 'button', className: 'tool', 'aria-label': t('ჩემი ადგილი'), onclick: async () => { if (await locate()) goHome(); } }, icon('target'));
   const sos = el('button', { type: 'button', className: 'sosbtn', 'aria-label': 'SOS', onclick: () => sosPressed((point) => {
-    if (point) { here = point; map.home(); }
+    if (point) { here = point; goHome(); }
     load().catch(() => {});
   }) }, 'SOS');
   const chips = SERVICES.map(([kind, mark, label]) => el('button', { type: 'button', 'aria-pressed': 'false', onclick: () => choose(kind) }, el('i', { 'aria-hidden': 'true' }, mark), t(label)));
   const bar = el('div', { className: 'servicebar', role: 'group', 'aria-label': t('ახლომახლო სერვისები') }, ...chips,
     el('a', { className: 'emergency', href: 'tel:112' }, el('i', { 'aria-hidden': 'true' }, '📞'), '112'));
-  app.replaceChildren(appbar(found), el('div', { className: 'mapview' }, map.box, bar, sos,
-    el('div', { className: 'maptools' }, step('გადიდება', 1.25, '+'), step('დაპატარავება', 0.8, '−'), home),
+  const whereami = el('button', { type: 'button', className: 'whereami', onclick: () => locate().then((ok) => ok && goHome()) }, el('span', { className: 'drop' }), el('small', {}, t('სად ვარ?')));
+  app.replaceChildren(appbar(found), el('div', { className: 'mapview' }, map.box, whereami, bar, sos,
+    el('div', { className: 'maptools' }, step('გადიდება', 0.6, '+'), step('დაპატარავება', -0.6, '−'), home),
     strip, card, panel), nav('map'));
 
   const metres = (p) => (here ? distance(here, p) : null);
   const about = (p) => (here ? `${far(metres(p))} · ${ago(p.updated)}` : ago(p.updated));
   const sorted = () => [...data.people].sort((a, b) => (here ? metres(a) - metres(b) : b.updated - a.updated));
+  // ჩემი ადგილი შუაში; ახლოს მყოფი ხალხი და ნაპოვნი ადგილებიც ეკრანზე.
+  function goHome(bottom = 170) {
+    const near = (p) => !here || distance(here, p) < 5000;
+    const points = [...data.people.filter(near), ...(service ? service.list.slice(0, 6) : [])];
+    const center = here || points[0];
+    if (center) map.fit(center, points, { bottom });
+  }
   function show(p) {
-    const pin = map.pins.find((x) => x.user === p.id);
-    if (pin) map.go(pin.x, pin.y);
+    map.go(p.lat, p.lon, Math.max(map.view().zoom, 16.6));
     personSheet(p);
   }
   function personSheet(p) {
@@ -225,26 +146,18 @@ async function mapScreen(id) {
     sub.textContent = data.mine ? `${data.mine.viewers.map((u) => u.name).join(', ')} · ${t('{time}-მდე', { time: time(data.mine.until) })}` : t('ჩართავ მხოლოდ მაშინ, როცა გინდა');
     toggle.setAttribute('aria-checked', String(!!data.mine));
 
-    const taken = [{ x: CITY.x, y: CITY.y }];
     const people = sorted();
-    const pins = people.map((p, i) => {
-      // საკუთარი წერტილის გარეშე მანძილი უცნობია: წრეზე ვანაწილებთ.
-      const spot = here ? placeAt(bearing(here, p), ring(metres(p)), taken) : placeAt(0.9 + i * 2.1, 170, taken);
-      return { ...spot, user: p.id, node: el('button', { type: 'button', className: 'pin', 'aria-label': `${p.name}, ${about(p)}`, onclick: () => personSheet(p) },
-        el('span', { className: 'drop' }, avatar(p)), el('small', {}, p.name), here ? el('em', {}, far(metres(p))) : null) };
-    });
+    const pins = people.map((p) => ({ lat: p.lat, lon: p.lon, node: el('button', { type: 'button', className: 'pin', 'aria-label': `${p.name}, ${about(p)}`, onclick: () => personSheet(p) },
+      el('span', { className: 'drop' }, avatar(p)), el('small', {}, p.name), here ? el('em', {}, far(metres(p))) : null) }));
     if (service && here) {
       const mark = SERVICES.find((x) => x[0] === service.kind)[1];
-      for (const place of service.list.slice(0, 8)) {
-        const spot = placeAt(bearing(here, place), ring(distance(here, place)), taken);
-        pins.push({ ...spot, node: el('button', { type: 'button', className: 'place', 'aria-label': `${place.name || t('უსახელო')}, ${far(distance(here, place))}`, onclick: () => placeSheet(place) },
+      for (const place of service.list) {
+        pins.push({ lat: place.lat, lon: place.lon, node: el('button', { type: 'button', className: 'place', 'aria-label': `${place.name || t('უსახელო')}, ${far(distance(here, place))}`, onclick: () => placeSheet(place) },
           el('span', {}, mark), el('em', {}, far(distance(here, place)))) });
       }
     }
-    // ჩემი ადგილი ყოველთვის მოედანზეა.
-    pins.push({ x: CITY.x, y: CITY.y, node: here
-      ? el('span', { className: 'me-dot', role: 'img', 'aria-label': t('ჩემი ადგილი') }, el('span', { className: 'drop' }, avatar(me)))
-      : el('button', { type: 'button', className: 'whereami', onclick: () => locate().then((ok) => ok && map.home()) }, el('span', { className: 'drop' }), el('small', {}, t('სად ვარ?'))) });
+    whereami.hidden = !!here;
+    if (here) pins.push({ lat: here.lat, lon: here.lon, node: el('span', { className: 'me-dot', role: 'img', 'aria-label': t('ჩემი ადგილი') }, el('span', { className: 'drop' }, avatar(me))) });
     map.setPins(pins);
 
     strip.replaceChildren(...people.map((p) => el('button', { type: 'button', onclick: () => show(p) }, avatar(p), el('span', {}, el('b', {}, p.name), el('small', {}, about(p))))));
@@ -298,7 +211,7 @@ async function mapScreen(id) {
         el('button', { type: 'button', className: 'go', onclick: () => directions(place) }, t('გზა'))))
         : [el('p', { className: 'hint' }, t('5 კმ-ში ვერაფერი ვიპოვე.'))]));
       paint();
-      map.home(panel.offsetHeight);
+      goHome(panel.offsetHeight + 10);
     } catch (e) {
       if (n === seq) body.replaceChildren(el('p', { className: 'hint' }, e.message));
     }
@@ -312,7 +225,7 @@ async function mapScreen(id) {
     paint();
     // ახალი ადამიანი რომ გამოჩნდება, ხედი ისე სწორდება, რომ ისიც ჩანდეს.
     const who = data.people.map((p) => p.id).sort().join();
-    if (who !== known && !service) map.home();
+    if (who !== known && !service) goHome();
     known = who;
   }
   async function stopShare() {
@@ -351,7 +264,7 @@ async function mapScreen(id) {
         here = point;
         shade.remove();
         await load();
-        map.home();
+        goHome();
       } catch (e) { toast(e.message); submit.disabled = false; }
     } }, t('გაზიარება'));
     const shade = el('div', { className: 'shade', onclick: (e) => { if (e.target === shade) shade.remove(); } },
@@ -365,13 +278,18 @@ async function mapScreen(id) {
     document.body.append(shade);
   }
 
-  const resize = () => map.draw();
+  const resize = () => { map.draw(); map.refresh(); };
   addEventListener('resize', resize);
   const clock = setInterval(() => load().catch(() => {}), 60000);
-  view = { refresh: load, onLocation: load, leave: () => { removeEventListener('resize', resize); clearInterval(clock); } };
+  view = { refresh: () => { map.refresh(); return load(); }, onLocation: load, leave: () => {
+    removeEventListener('resize', resize);
+    clearInterval(clock);
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify(map.view())); } catch { /* კერძო რეჟიმი */ }
+    map.destroy();
+  } };
+  map.draw();
   await load();
-  map.home();
   // ნებართვა უკვე თუ არის, ჩემს ადგილს ჩუმად ვიგებ; თუ არა — კითხვას არ ვაჩენ.
   const granted = await navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state === 'granted', () => false);
-  if ((granted || data.mine) && await locate(true)) map.home();
+  if ((granted || data.mine) && await locate(true)) goHome();
 }

@@ -76,6 +76,8 @@ function icon(name) {
   s.append(p);
   return s;
 }
+// ადამიანის სურათზე შეხება მის პროფილს ხსნის.
+const profileLink = (uid, node) => el('a', { href: uid === me.id ? '#/profile' : `#/u/${uid}`, className: 'tolink', 'aria-label': t('პროფილის ნახვა') }, node);
 const avatar = (u, small) => el('div', { className: `av c${u.id % 5}${small ? ' small' : ''}` },
   u.avatar ? el('img', { src: `/api/avatars/${u.avatar}`, alt: '' }) : [...u.name][0].toUpperCase());
 const duration = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -519,8 +521,8 @@ function userSearch(id, results, row) {
     }, 250);
   } });
 }
-const person = (u, props, ...right) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { ...(props.onclick ? { type: 'button' } : {}), ...props, className: 'person' },
-  avatar(u), el('div', { className: 'mid' }, el('b', {}, props.name || u.name), el('span', {}, `@${u.username}`)), ...right);
+const person = (u, { photo, ...props }, ...right) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { ...(props.onclick ? { type: 'button' } : {}), ...props, className: 'person' },
+  photo ? profileLink(u.id, avatar(u)) : avatar(u), el('div', { className: 'mid' }, el('b', {}, props.name || u.name), el('span', {}, `@${u.username}`)), ...right);
 const subhead = (to, title) => el('div', { className: 'subhead' }, back(to), el('h1', {}, title));
 const searchbox = (input) => el('div', { className: 'searchbox' }, icon('search'), input);
 const tile = (name) => el('span', { className: 'tile', 'aria-hidden': 'true' }, icon(name));
@@ -618,7 +620,7 @@ async function groupInfoScreen(id, groupId) {
     body.replaceChildren(
       el('div', { className: 'grouphead' }, face({ id: groupId, name: group.name, grp: true, faces: others }), el('h2', {}, group.name), el('p', {}, t('წევრები ({n})', { n: members.length }))),
       search || el('span'),
-      el('div', { className: 'people' }, ...members.map((u) => person(u, u.id === me.id ? { name: t('{name} (შენ)', { name: u.name }) } : {},
+      el('div', { className: 'people' }, ...members.map((u) => person(u, u.id === me.id ? { photo: true, name: t('{name} (შენ)', { name: u.name }) } : { photo: true },
         u.id === group.owner ? el('span', { className: 'owner' }, t('შემქმნელი'))
           : null, u.id === me.id ? null : el('button', { type: 'button', className: 'callmini', 'aria-label': `${u.name} — ${t('მენიუ')}`, onclick: () =>
           userMenu(u, false, () => load(), owner ? [[t('{name} — ჯგუფიდან წაშლა', { name: u.name }), () => remove(u.id), true]] : []) }, icon('more'))))));
@@ -708,7 +710,7 @@ async function chatScreen(id, peerId, isGroup) {
         heart: info.blocked ? null : () => heart(m.id, card) });
     }
     if (!isGroup || mine) return card;
-    return el('div', { className: 'from' }, avatar(people.get(m.sender) || { id: m.sender, name: m.sender_name }, true), card);
+    return el('div', { className: 'from' }, profileLink(m.sender, avatar(people.get(m.sender) || { id: m.sender, name: m.sender_name }, true)), card);
   }
   // დღეების გამყოფები ყოველ ცვლილებაზე თავიდან ისმება.
   function paintDays() {
@@ -1224,7 +1226,7 @@ async function chatScreen(id, peerId, isGroup) {
         plain = t('წევრები: {n} · ინფორმაცია', { n: data.members.length });
       }
     } else {
-      pic.replaceChildren(avatar(data.user));
+      pic.replaceChildren(profileLink(data.user.id, avatar(data.user)));
       title.textContent = data.user.name;
       plain = `@${data.user.username}`;
     }

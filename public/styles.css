@@ -180,7 +180,7 @@ nav .on .pic .av{box-shadow:0 0 0 2px #fff,0 0 0 4px #6D4AFF;animation:navpop .4
 .bubble.media{padding:6px 6px 7px}
 .bubble img{display:block;max-width:100%;width:260px;border-radius:16px}
 .from{display:flex;align-items:flex-end;gap:8px;flex:none}
-.from>.av{width:30px;height:30px;border-radius:11px;font-size:13px}
+.from>.tolink>.av{width:30px;height:30px;border-radius:11px;font-size:13px}
 .from>.bubble{min-width:0}
 .time{display:flex;justify-content:flex-end;align-items:center;gap:4px;font-size:11px;color:#62637A}
 .bubble.me .time{color:rgba(255,255,255,.9)}
@@ -329,7 +329,7 @@ html.dark .coverpick{background:#2A2A46;color:#CFC6FF}
 .calllist{display:flex;flex-direction:column;gap:8px;padding:12px 14px 6px}
 .callrow{display:flex;align-items:center;gap:10px;min-height:68px;padding:8px 10px;border-radius:24px;background:rgba(255,255,255,.76);border:1px solid #fff;box-shadow:0 8px 22px rgba(80,70,180,.10);color:#15142B}
 .callrow .av{width:48px;height:48px;border-radius:17px;flex:none}
-.callrow a,.callrow>b{flex:1;min-width:0;color:inherit;text-decoration:none}
+.callrow a:not(.tolink),.callrow>b{flex:1;min-width:0;color:inherit;text-decoration:none}
 .callrow b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .callrow small{display:block;font-size:12px;color:#55566E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .callrow.missed small{color:#B11E34;font-weight:600}
@@ -1169,3 +1169,4 @@ html.dark .anketa .field{background:#23233A;border-color:rgba(255,255,255,.1);co
 .myacts :is(.gear,.qrgo){background:rgba(255,255,255,.9);border:1px solid #fff;color:#5443D6;box-shadow:0 8px 22px rgba(80,70,180,.12)}
 .myacts .dot{position:absolute;top:8px;right:12px;width:10px;height:10px;border-radius:50%;background:#E5304C;border:2px solid #fff}
 html.dark .myacts :is(.gear,.qrgo){background:rgba(32,32,52,.95);border-color:rgba(255,255,255,.08);color:#C9C6FF}
+.tolink{display:flex;flex:none;border-radius:16px;pointer-events:auto}

@@ -488,7 +488,7 @@ async function videoScreen(id, only) {
     const fill = async () => {
       const { comments } = await api(`/api/nubo/videos/comments?id=${v.id}`);
       counter.textContent = String(comments.length);
-      list.replaceChildren(...(comments.length ? comments.map((c) => el('div', { className: 'comment' }, avatar({ id: c.user_id, name: c.name, avatar: c.avatar }),
+      list.replaceChildren(...(comments.length ? comments.map((c) => el('div', { className: 'comment' }, profileLink(c.user_id, avatar({ id: c.user_id, name: c.name, avatar: c.avatar })),
         el('div', {}, el('b', {}, c.name), el('p', {}, c.body)),
         c.user_id === me.id || v.user_id === me.id || admin ? el('button', { type: 'button', 'aria-label': t('წაშლა'), onclick: nuboRun(async () => {
           await nuboPost('videos/comment/delete', { id: c.id });
@@ -558,7 +558,7 @@ async function videoScreen(id, only) {
     const node = el('section', { className: 'post' }, video,
       el('button', { type: 'button', className: 'tap', 'aria-label': t('დაკვრა ან პაუზა'), onclick: () => (video.paused ? video.play().catch(() => {}) : video.pause()) }),
       el('div', { className: 'side' }, heart, side('💬', 'კომენტარები', comments, () => commentsSheet(v, comments)), share, sound, side('⋯', 'მენიუ', null, menu)),
-      el('div', { className: 'caption' }, el('div', {}, avatar(author), el('b', {}, v.name)), v.caption ? el('p', {}, v.caption) : null));
+      el('div', { className: 'caption' }, el('div', {}, profileLink(v.user_id, avatar(author)), el('b', {}, v.name)), v.caption ? el('p', {}, v.caption) : null));
     return node;
   }
 

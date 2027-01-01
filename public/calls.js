@@ -319,7 +319,7 @@ async function callsScreen(id) {
     list.replaceChildren(...shown.map((c) => {
       const kind = isMissed(c) ? t('გამოტოვებული') : c.out ? t('გამავალი') : t('შემომავალი');
       const day = dayLabel(c.created);
-      return el('div', { className: `callrow${isMissed(c) ? ' missed' : ''}` }, avatar(c.peer),
+      return el('div', { className: `callrow${isMissed(c) ? ' missed' : ''}` }, profileLink(c.peer.id, avatar(c.peer)),
         el('a', { href: `#/chat/${c.peer.id}` }, el('b', {}, c.peer.name), el('small', {}, `${c.out ? '↗' : '↙'} ${kind} · ${day === t('დღეს') ? '' : `${day}, `}${time(c.created)}`)),
         ...callButtons(c.peer));
     }));

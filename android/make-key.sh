@@ -1,13 +1,13 @@
 #!/bin/sh
 # Nubo-ს APK-ს მუდმივი ხელმოწერის გასაღები. ერთხელ გაუშვი ტერმუქსში:
-#   pkg install -y openjdk-17 gh && gh auth login
+#   pkg install -y openjdk-21 gh && gh auth login
 #   sh make-key.sh
 # გასაღები იქმნება შენთან (~/nubo-key) და იტვირთება GitHub-ის საიდუმლო ველებში.
 set -eu
 REPO=bakakuri/nubochat
 DIR=${NUBO_KEY_DIR:-$HOME/nubo-key}
 
-command -v keytool >/dev/null || { echo "ჯერ: pkg install openjdk-17" >&2; exit 1; }
+command -v keytool >/dev/null || { echo "ჯერ: pkg install openjdk-21" >&2; exit 1; }
 command -v gh >/dev/null || { echo "ჯერ: pkg install gh" >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "ჯერ: gh auth login" >&2; exit 1; }
 

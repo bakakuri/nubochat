@@ -18,11 +18,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - run: gradle -p android assembleDebug --no-daemon
+      # მუდმივი გასაღები (android/make-key.sh) თუ დაყენებულია, ვაწყობთ მისით; თუ არა — სატესტო გასაღებით.
+      - name: Build APK
+        env:
+          NUBO_KEYSTORE: ${{ secrets.NUBO_KEYSTORE }}
+          NUBO_KEY_PASS: ${{ secrets.NUBO_KEY_PASS }}
+        run: |
+          if [ -n "$NUBO_KEYSTORE" ] && [ -n "$NUBO_KEY_PASS" ]; then
+            printf '%s' "$NUBO_KEYSTORE" | base64 -d > "$RUNNER_TEMP/nubo.p12"
+            NUBO_KEYSTORE_FILE="$RUNNER_TEMP/nubo.p12" gradle -p android assembleRelease --no-daemon
+            cp android/app/build/outputs/apk/release/app-release.apk nubo.apk
+            echo "SIGNED=yes" >> "$GITHUB_ENV"
+            rm -f "$RUNNER_TEMP/nubo.p12"
+          else
+            gradle -p android assembleDebug assembleRelease --no-daemon
+            cp android/app/build/outputs/apk/debug/app-debug.apk nubo.apk
+            echo "SIGNED=no" >> "$GITHUB_ENV"
+          fi
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk nubo.apk
+          printf 'Nubo Android აპი\n\nversion: %s\nsigned: %s\n' "$GITHUB_RUN_NUMBER" "$SIGNED" > notes.txt
           gh release delete apk --yes --cleanup-tag || true
-          gh release create apk nubo.apk --target "$GITHUB_SHA" --title "Nubo Android" --notes "Nubo Android აპი"
+          gh release create apk nubo.apk --target "$GITHUB_SHA" --title "Nubo Android" --notes-file notes.txt

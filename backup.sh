@@ -45,3 +45,5 @@ for dir in files album videos music; do
 done
 find backups/media/.deleted -type f -mtime +13 -exec rm -f {} +
 echo "ფაილების, ვიდეოების და მუსიკის ასლი: $(du -sh backups/media | cut -f1)"
+# სერვერი ამ ნიშნით იგებს, რომ ასლი შეიქმნა; თუ დაგვიანდა, ადმინს აფრთხილებს.
+docker compose exec -T web sh -c 'date > /data/backup.ok' </dev/null

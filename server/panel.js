@@ -7,7 +7,7 @@ const fs = require('node:fs');
 // საიტის დიზაინი: ერთია ყველასთვის, ადმინი ცვლის.
 const DESIGN = { snow: false, snowLevel: 2, newyear: false, orbs: true, clouds: true, bubbles: true, plane: true, transitions: true, chat: true, details: true };
 
-module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data, getMessage, wipeMessage, erase, onBan }) => {
+module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data, getMessage, wipeMessage, erase, onBan, alerts }) => {
   db.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   function design() {
     let saved = {};
@@ -53,6 +53,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, scrypt, d
       reports: count('SELECT COUNT(*) AS n FROM reports WHERE done IS NULL') + count('SELECT COUNT(*) AS n FROM space_reports WHERE done IS NULL') + count('SELECT COUNT(*) AS n FROM video_reports WHERE done IS NULL'),
       files: count('SELECT COALESCE(SUM(file_size), 0) AS n FROM messages WHERE file IS NOT NULL'),
       free,
+      alerts: alerts(),
     };
   }
 

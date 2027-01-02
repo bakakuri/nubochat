@@ -13,6 +13,8 @@ const callsModule = require('./calls');
 const locationModule = require('./location');
 const aiModule = require('./ai');
 const quotaModule = require('./quota');
+const alertsModule = require('./alerts');
+const release = require('./release');
 const safetyModule = require('./safety');
 const accountModule = require('./account');
 const sosModule = require('./sos');
@@ -657,6 +659,7 @@ async function api(req, res, url) {
   }
 
   if (route === 'GET /api/chats') return send(res, 200, { chats: chatList(me) });
+  if (route === 'GET /api/app') return send(res, 200, { app: await release.latest() });
 
   // ნავიგაციის მრიცხველები: რა არის ჯერ სანახავი.
   if (route === 'GET /api/badges') {
@@ -668,7 +671,7 @@ async function api(req, res, url) {
       spaces: nubo.unread(me, (id) => !!muted.get(`g${id}`)?.muted),
       map: places.unseen(me.id),
       profile: admin ? q(`SELECT (SELECT COUNT(*) FROM reports WHERE done IS NULL) + (SELECT COUNT(*) FROM video_reports WHERE done IS NULL)
-        + (SELECT COUNT(*) FROM space_reports WHERE done IS NULL) AS n`).get().n : 0,
+        + (SELECT COUNT(*) FROM space_reports WHERE done IS NULL) AS n`).get().n + alerts.problems().length : 0,
     });
   }
 
@@ -890,6 +893,7 @@ const calls = callsModule({ db, q, Fail, limit, push, streams, send, readJson, p
 const places = locationModule({ db, q, Fail, limit, push, send, readJson, peer, safety });
 
 const quota = quotaModule({ q, Fail, data: DATA, limitGB: process.env.USER_QUOTA_GB });
+const alerts = alertsModule({ q, data: DATA, deliver, freeLimitGB: process.env.DISK_ALERT_GB, everyMs: Number(process.env.ALERT_EVERY_MS) || 0 });
 
 const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson, data: DATA, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile, photos: PHOTOS, quota });
 
@@ -904,7 +908,7 @@ const account = accountModule({ db, q, Fail, limit, push, streams, send, readJso
 const people = peopleModule({ db, q, Fail, limit, send, readJson, safety, extras, data: DATA, photos: PHOTOS, imageType, sendFile, quota, sight });
 const search = searchModule({ q, Fail, limit, send, chatList, spaces, nubo, discover });
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
-  erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });
+  erase: account.erase, alerts: alerts.problems, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });
 
 const nearby = nearbyModule({ Fail, limit, send, endpoint: process.env.OVERPASS_URL });
 const sos = sosModule({ db, q, Fail, limit, send, readJson, peer, safety, places, saveMessage });

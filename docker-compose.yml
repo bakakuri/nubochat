@@ -11,6 +11,7 @@ services:
     environment:
       SECRETS_DIR: /secrets
       USER_QUOTA_GB: ${USER_QUOTA_GB:-5}
+      DISK_ALERT_GB: ${DISK_ALERT_GB:-}
 
   # TURN: ზარი მაშინაც რომ შედგეს, როცა ორი ტელეფონი პირდაპირ ვერ უკავშირდება.
   turn:

@@ -17,7 +17,8 @@ async function adminScreen(id) {
   async function stats() {
     const s = await api('/api/admin/stats');
     const card = (value, label, tone) => el('div', { className: `stat ${tone || ''}` }, el('b', {}, String(value)), el('span', {}, t(label)));
-    return [el('div', { className: 'stats' },
+    const warnings = (s.alerts || []).map((a) => el('p', { className: 'warn' }, t(a.key === 'disk' ? 'დისკზე ცოტა ადგილი დარჩა: {n} GB' : 'სარეზერვო ასლი {n} საათია აღარ შექმნილა', { n: a.n })));
+    return [...warnings, el('div', { className: 'stats' },
       card(s.users, 'მომხმარებელი'), card(s.online, 'ონლაინ ეხლა', 'live'), card(s.newWeek, 'ახალი 7 დღეში'), card(s.reports, 'ღია საჩივარი', s.reports ? 'alarm' : ''),
       card(s.today, 'წერილი 24 საათში'), card(s.messages, 'სულ წერილი'), card(s.groups, 'ჯგუფები'), card(s.spaces, 'სივრცეები'),
       card(s.banned, 'დაბლოკილი'), card(s.files ? sizeLabel(s.files) : '0', 'ფაილები'), s.free === null ? null : card(`${(s.free / 1073741824).toFixed(1)} GB`, 'თავისუფალი ადგილი', s.free < 2147483648 ? 'alarm' : ''))];

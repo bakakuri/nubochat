@@ -9,6 +9,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -322,6 +323,21 @@ public class MainActivity extends Activity {
         public void download(String path, String name) {
             if (path == null || !path.matches("/api/files/[a-f0-9]{32}\\.(mp4|webm|bin)\\?dl=1")) return;
             runOnUiThread(() -> startDownload(path, name));
+        }
+
+        // აპის ვერსია და მუდმივი გასაღებით აწყობილია თუ არა: საიტი ახალი ვერსიის შესათავაზებლად ადარებს.
+        @JavascriptInterface
+        public int version() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (PackageManager.NameNotFoundException e) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean stable() {
+            return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0;
         }
 
         // ზარის დროს ეკრანი არ ქრება.

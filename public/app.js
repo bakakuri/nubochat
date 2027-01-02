@@ -278,6 +278,18 @@ const toHome = (e) => {
 const homeLink = (className, ...kids) => el('a', { href: '#/', className, onclick: toHome }, ...kids);
 const brand = () => homeLink('brand glass-light', logo(), 'Nubo');
 const inApp = () => navigator.userAgent.includes('NuboApp');
+// ახალი APK: მხოლოდ აპში და მხოლოდ მაშინ, როცა ახალი ვერსია მუდმივი გასაღებითაა აწყობილი.
+let appAsked = null;
+function appUpdate() {
+  if (!inApp()) return Promise.resolve(null);
+  appAsked ||= api('/api/app').then(({ app: latest }) => {
+    const mine = window.NuboNative?.version?.() || 0;
+    if (!latest?.signed || latest.version <= mine) return null;
+    return { version: latest.version, over: !!window.NuboNative?.stable?.() }; // over: ზემოდან დადგება
+  }).catch(() => null);
+  return appAsked;
+}
+const updateText = (u) => (u.over ? t('Nubo-ს ახალი ვერსია გამოვიდა') : t('ახალი ვერსია: ჯერ ჩამოტვირთე, მერე ძველი აპი ერთხელ წაშალე და ახალი დააყენე'));
 // ღრუბლიანი ილუსტრაცია (art-*.webp).
 const illo = (name, extra = '') => el('img', { src: `/art-${name}.webp`, alt: '', className: `illo ${extra}`.trim() });
 // მთავარი გვერდების ჰეადერი: ლოგო და ამ გვერდის ღილაკები.
@@ -454,7 +466,16 @@ async function chatsScreen(id) {
   const setup = needsSetup() && !setupHidden() ? el('div', { className: 'setup' },
     el('a', { href: '#/notify' }, t('შეტყობინებები და ზარები რომ მოვიდეს, დაასრულე გამართვა')),
     el('button', { type: 'button', 'aria-label': t('დახურვა'), onclick: () => { setupHidden(true); setup.remove(); } }, '✕')) : null;
-  const scroller = el('div', { className: 'scroll withfab' }, pull, setup || '', friends, folder, list);
+  const update = el('div', { className: 'setup', hidden: true });
+  appUpdate().then((u) => {
+    let closed = 0;
+    try { closed = Number(localStorage.getItem('nubo-update')); } catch { /* კერძო რეჟიმი */ }
+    if (!u || closed >= u.version) return;
+    update.replaceChildren(el('a', { href: APK }, updateText(u)),
+      el('button', { type: 'button', 'aria-label': t('დახურვა'), onclick: () => { try { localStorage.setItem('nubo-update', String(u.version)); } catch { /* კერძო რეჟიმი */ } update.remove(); } }, '✕'));
+    update.hidden = false;
+  });
+  const scroller = el('div', { className: 'scroll withfab' }, pull, update, setup || '', friends, folder, list);
   pullDown(scroller, pull, () => { shelf = true; paint(); }, () => !shelf);
   const toggle = el('button', { type: 'button', className: 'tool', 'aria-label': t('ძებნა'), onclick: () => { lastSearch = null; location.hash = '#/search'; } }, icon('search'));
   const empty = el('div', { className: 'empty' }, el('img', { src: '/plane.webp', alt: '' }),
@@ -1297,6 +1318,13 @@ async function chatScreen(id, peerId, isGroup) {
 function settingsScreen() {
   const setting = (ic, label, props = {}, extra) => el(props.href ? 'a' : props.onclick ? 'button' : 'div', { ...(props.onclick ? { type: 'button' } : {}), ...props, className: `setting ${props.className || ''}` },
     tile(ic), el('span', { className: 'name' }, label), extra === undefined ? icon('next') : extra);
+  // აპში: ახალი ვერსია თუ არის, აქაც ჩანს (ბანერის დახურვის მერეც).
+  const updateRow = el('a', { className: 'setting', href: APK, hidden: true });
+  appUpdate().then((u) => {
+    if (!u) return;
+    updateRow.replaceChildren(tile('download'), el('span', { className: 'name' }, t('აპის განახლება'), el('small', {}, updateText(u))), el('span', { className: 'badge' }, '!'));
+    updateRow.hidden = false;
+  });
   const logout = async () => { try { await api('/api/logout', { method: 'POST' }); signedOut(); } catch (e) { toast(e.message); } };
   const statusSwitch = toggleSwitch(me.showStatus !== false, t('ონლაინ სტატუსის ჩვენება'), async (show) => {
     await api('/api/status', { method: 'POST', body: { show } });
@@ -1319,6 +1347,7 @@ function settingsScreen() {
       setting('bell', t('შეტყობინებები და ზარები'), { href: '#/notify' }, needsSetup() ? el('span', { className: 'badge' }, '!') : undefined),
       setting('lock', me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება'), { onclick: askCode }),
       inApp() ? null : setting('download', t('Android აპის ჩამოტვირთვა'), { href: APK }),
+      inApp() ? updateRow : null,
       setting('shield', t('კონფიდენციალურობა'), { href: '#/privacy' })),
     el('div', { className: 'settings' },
       setting('moon', t('მუქი რეჟიმი'), {}, toggleSwitch(isDark(), t('მუქი რეჟიმი'), setTheme)),
@@ -1353,6 +1382,8 @@ async function render() {
     const form = /^#\/(login|register|recover)$/.exec(location.hash);
     return form ? authScreen(form[1]) : welcomeScreen();
   }
+  // სერვერის გაფრთხილებაზე შეხება (შეტყობინება „ჩატი 0“-ით მოდის).
+  if (location.hash === '#/chat/0') history.replaceState(null, '', me.admin ? '#/admin' : '#/');
   const route = /^#\/(chat|group|groupinfo)\/(\d+)$/.exec(location.hash);
   const waiting = added ? added[1] : ['', '#', '#/'].includes(location.hash) ? pendingAdd.get() : null;
   const spacePage = /^#\/space\/(\d+)$/.exec(location.hash);

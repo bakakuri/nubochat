@@ -14,6 +14,26 @@ android {
         versionName "1.0"
     }
 
+    // მუდმივი გასაღები მხოლოდ GitHub-ის აწყობაშია (საიდუმლო ველებიდან).
+    def keystore = System.getenv("NUBO_KEYSTORE_FILE")
+    signingConfigs {
+        if (keystore) {
+            release {
+                storeFile file(keystore)
+                storeType "PKCS12"
+                storePassword System.getenv("NUBO_KEY_PASS")
+                keyAlias "nubo"
+                keyPassword System.getenv("NUBO_KEY_PASS")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (keystore) signingConfig signingConfigs.release
+        }
+    }
+    lint { checkReleaseBuilds false }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

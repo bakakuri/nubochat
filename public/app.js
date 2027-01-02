@@ -954,34 +954,48 @@ async function chatScreen(id, peerId, isGroup) {
   } });
   const shown = (message) => { if (id !== renderId) return; if (!seen.has(message.id)) put(message); toBottom(); };
   bottom = keepBottom(scroller, box, input);
-  const file = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
-    const f = file.files[0];
-    file.value = '';
-    if (!f) return;
-    // ანიმაციური და ვერ შემცირებადი სურათი უცვლელი, ფაილად მიდის.
-    if (/^image\/(gif|svg)/.test(f.type)) return sendBig(f);
-    const job = upJob(f, { label: t('ფოტო') });
-    let small;
-    try { small = await shrink(f); } catch { job.close(); return sendBig(f); }
+  // ერთი ფაილი: პროცენტი და გაუქმება ატვირთვის ქოვერზეა. ფოტო პატარავდება;
+  // ანიმაციური და ვერ შემცირებადი სურათი უცვლელი, ფაილად მიდის.
+  // აბრუნებს: true გაიგზავნა, null ეს ვერ გაიგზავნა, false დანარჩენიც აღარ გაიგზავნოს.
+  async function sendOne(f, asPhoto, count, reply) {
+    if (!f.size) { toast(t('ფაილი ცარიელია')); return null; }
+    const photo = asPhoto && !/^image\/(gif|svg)/.test(f.type);
+    const job = upJob(f, { label: count + (photo ? t('ფოტო') : f.name) });
+    let body = f;
+    let url = `/api/files?${toQuery}&name=${encodeURIComponent(f.name)}${reply}`;
+    if (photo) try { body = await shrink(f); url = `/api/photos?${toQuery}${reply}`; } catch { /* ფაილად მიდის */ }
     try {
-      const data = await job.send(`/api/photos?${toQuery}${replyQuery()}`, small);
-      if (data) { shown(data.message); stopReply(); }
-    } catch { /* შეცდომა ქოვერზე ჩანს */ }
-  } });
-  // ვიდეო და ფაილი: პროცენტი და გაუქმება ატვირთვის ქოვერზეა.
-  async function sendBig(f) {
-    if (!f) return;
-    if (!f.size) return toast(t('ფაილი ცარიელია'));
-    const job = upJob(f, { label: f.name });
-    const url = `/api/files?${toQuery}&name=${encodeURIComponent(f.name)}${replyQuery()}`;
-    stopReply();
-    try {
-      const data = await job.send(url, f);
-      if (data) shown(data.message);
-    } catch { /* შეცდომა ქოვერზე ჩანს */ }
+      const data = await job.send(url, body);
+      if (!data) return false; // გაუქმდა
+      shown(data.message);
+      return true;
+    } catch (e) {
+      return e.status === 429 || e.status === 507 ? false : null; // შეცდომა ქოვერზე ჩანს
+    }
   }
+  // რამდენიმე ფაილი რიგრიგობით მიდის; პასუხი მხოლოდ პირველს ეკუთვნის.
+  async function sendFiles(input, asPhoto = false) {
+    const files = [...input.files];
+    input.value = '';
+    if (!files.length) return;
+    let reply = replyQuery();
+    let failed = 0;
+    stopReply();
+    for (const [i, f] of files.entries()) {
+      const sent = await sendOne(f, asPhoto, files.length > 1 ? `${i + 1}/${files.length} · ` : '', reply);
+      if (sent) reply = '';
+      failed = sent === null ? failed + 1 : 0;
+      // ორჯერ ზედიზედ შეცდომა (მაგ. ადგილი ამოიწურა): დანარჩენს აღარ ვცდით.
+      if (sent === false || failed === 2) {
+        const left = files.length - i - 1;
+        if (left) toast(t('დანარჩენი {n} ფაილი არ გაიგზავნა', { n: left }));
+        return;
+      }
+    }
+  }
+  const file = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => sendFiles(file, true) });
   const bigInput = (accept) => {
-    const picker = el('input', { type: 'file', hidden: true, onchange: () => { const f = picker.files[0]; picker.value = ''; sendBig(f); } });
+    const picker = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => sendFiles(picker) });
     if (accept) picker.accept = accept;
     return picker;
   };

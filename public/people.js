@@ -101,8 +101,7 @@ function albumSection(data, self, reload) {
   let kind = albumTab;
   const grid = el('div', { className: 'albumgrid' });
   const picker = (accept, isPhoto) => {
-    // Android აპი რამდენიმე ფაილის არჩევას ვერ კითხულობს (არჩევანი იკარგება), ამიტომ იქ სათითაოდ.
-    const input = el('input', { type: 'file', accept, multiple: !inApp(), hidden: true, onchange: () => { const files = [...input.files]; input.value = ''; addToAlbum(files, isPhoto); } });
+    const input = el('input', { type: 'file', accept, multiple: true, hidden: true, onchange: () => { const files = [...input.files]; input.value = ''; addToAlbum(files, isPhoto); } });
     return input;
   };
   const photos = picker('image/*', true);

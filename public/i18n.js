@@ -930,6 +930,7 @@ const DICT = {
   'ჯერ გააგორე კამათელი': ['Roll the dice first', 'Сначала брось кости', 'Erst würfeln'],
   'ასეთი სვლა არ შეიძლება': ['That move is not allowed', 'Так ходить нельзя', 'Dieser Zug ist nicht erlaubt'],
   'სვლა ბოლომდე არ არის გათამაშებული': ['Your turn is not finished', 'Ход ещё не доигран', 'Der Zug ist noch nicht zu Ende gespielt'],
+  'დანარჩენი {n} ფაილი არ გაიგზავნა': ['The other {n} files were not sent', 'Остальные файлы не отправлены: {n}', 'Die übrigen {n} Dateien wurden nicht gesendet'],
   'დახურული პროფილი': ['Closed profile', 'Закрытый профиль', 'Geschlossenes Profil'],
   'იანვარი': ['January', 'января', 'Januar'],
   'თებერვალი': ['February', 'февраля', 'Februar'],

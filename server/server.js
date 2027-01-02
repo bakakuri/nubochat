@@ -788,7 +788,7 @@ async function api(req, res, url) {
   if (route === 'POST /api/photos') {
     const to = target(me, url.searchParams.get('to'), url.searchParams.get('group'));
     if (to.user) safety.allow(me.id, to.user.id);
-    limit(`photo:${me.id}`, 20, 600000);
+    limit(`photo:${me.id}`, 100, 600000);
     const data = await readBody(req, 3 * 1024 * 1024);
     const ext = imageType(data);
     if (!ext) throw new Fail(400, 'მხოლოდ JPG ან PNG ფოტო');

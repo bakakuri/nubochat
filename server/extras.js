@@ -208,7 +208,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
     if (route === 'POST /api/files') {
       const to = target(me, url.searchParams.get('to'), url.searchParams.get('group'));
       if (to.user) safety.allow(me.id, to.user.id);
-      limit(`file:${me.id}`, 30, 600000);
+      limit(`file:${me.id}`, 100, 600000);
       const declared = Number(req.headers['content-length']) || 0;
       if (declared > freeBytes()) throw new Fail(507, 'სერვერზე ადგილი აღარ არის');
       const name = String(url.searchParams.get('name') || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069/\\]+/g, ' ').trim().slice(-100) || 'file';

@@ -171,7 +171,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
 
     if (route === 'POST /api/presence') { // აპი ეკრანზეა თუ ფონში
       const b = await readJson(req);
-      for (const s of streams.get(me.id) || []) if (s.id === b.stream) s.visible = !!b.visible;
+      for (const s of streams.get(me.id) || []) if (s.id === b.stream) { s.visible = !!b.visible; s.at = Date.now(); }
       presence(me.id);
       return send(res, 200, {});
     }

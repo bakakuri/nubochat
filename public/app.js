@@ -262,7 +262,7 @@ function voiceNode(m) {
 function langSwitch(redraw) {
   return el('div', { className: 'langs glass-light', role: 'group', 'aria-label': t('ენა') }, ...Object.keys(LANGS).map((code) =>
     el('button', { type: 'button', className: code === lang ? 'on' : '', 'aria-label': LANGS[code].name, 'aria-pressed': String(code === lang),
-      onclick: () => { setLang(code); enablePush(); redraw(); } }, code.toUpperCase())));
+      onclick: () => { setLang(code); enablePush(); if (me) WebPush.sync(); redraw(); } }, code.toUpperCase())));
 }
 // ღრუბლები ფონზე (მხოლოდ პირველ, შესვლის და კონფიდენციალურობის გვერდზე).
 function clouds() {
@@ -315,7 +315,9 @@ function welcomeScreen() {
     el('div', { className: 'grow' }),
     el('a', { className: 'primary cta', href: '#/register' }, t('ანგარიშის შექმნა')),
     el('a', { className: 'primary glass-light second', href: '#/login' }, t('შესვლა')),
-    inApp() ? null : el('a', { className: 'apk', href: APK }, t('Android აპის ჩამოტვირთვა')),
+    inApp() || WebPush.installed ? null : WebPush.ios
+      ? el('button', { type: 'button', className: 'apk', onclick: () => WebPush.howTo() }, t('აიფონზე დაყენება'))
+      : el('a', { className: 'apk', href: APK }, t('Android აპის ჩამოტვირთვა')),
     el('a', { className: 'legal', href: '#/privacy' }, t('კონფიდენციალურობა')))));
 }
 
@@ -464,8 +466,8 @@ async function chatsScreen(id) {
   const list = el('div', { className: 'chatlist' });
   const row = (c) => { const node = chatRow(c); hold(node, () => chatMenu(c, load)); return swipeRow(c, node, load); };
   // ტელეფონი თუ შეტყობინებას ან ზარს არ გაატარებს, ადამიანმა უნდა იცოდეს.
-  const setup = needsSetup() && !setupHidden() ? el('div', { className: 'setup' },
-    el('a', { href: '#/notify' }, t('შეტყობინებები და ზარები რომ მოვიდეს, დაასრულე გამართვა')),
+  const setup = (needsSetup() || WebPush.needsEnable() || WebPush.needsInstall()) && !setupHidden() ? el('div', { className: 'setup' },
+    el('a', { href: '#/notify' }, t(WebPush.needsInstall() ? 'დაამატე Nubo აიფონის მთავარ ეკრანზე' : 'შეტყობინებები და ზარები რომ მოვიდეს, დაასრულე გამართვა')),
     el('button', { type: 'button', 'aria-label': t('დახურვა'), onclick: () => { setupHidden(true); setup.remove(); } }, '✕')) : null;
   const update = el('div', { className: 'setup', hidden: true });
   appUpdate().then((u) => {
@@ -1398,7 +1400,9 @@ function settingsScreen() {
       setting('globe', t('ენა'), {}, langSwitch(settingsScreen)),
       setting('bell', t('შეტყობინებები და ზარები'), { href: '#/notify' }, needsSetup() ? el('span', { className: 'badge' }, '!') : undefined),
       setting('lock', me.hasCode ? t('ახალი აღდგენის კოდი') : t('აღდგენის კოდის მიღება'), { onclick: askCode }),
-      inApp() ? null : setting('download', t('Android აპის ჩამოტვირთვა'), { href: APK }),
+      inApp() || (WebPush.ios && WebPush.installed) ? null : WebPush.ios
+        ? setting('download', t('აიფონზე დაყენება'), { onclick: () => WebPush.howTo() })
+        : setting('download', t('Android აპის ჩამოტვირთვა'), { href: APK }),
       inApp() ? updateRow : null,
       setting('shield', t('კონფიდენციალურობა'), { href: '#/privacy' })),
     el('div', { className: 'settings' },
@@ -1548,8 +1552,8 @@ window.nuboPushToken = (token) => {
   // actions: აპს შეუძლია ღილაკებიანი შეტყობინების აწყობა.
   if (me) api('/api/push-token', { method: 'POST', body: { token, lang, actions: window.NuboNative?.actions?.() || 0 } }).catch(() => {});
 };
-function signedIn(user, code) { me = user; newCode = code || null; connect(); enablePush(); history.replaceState(null, '', '#/'); render(); }
-function signedOut() { leaveGroupCall(); Lock.clear(); window.NuboNative?.direct?.(false); cancelUploads(); me = null; newCode = null; badges = {}; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
+function signedIn(user, code) { me = user; newCode = code || null; connect(); enablePush(); WebPush.sync(); history.replaceState(null, '', '#/'); render(); }
+function signedOut() { leaveGroupCall(); Lock.clear(); window.NuboNative?.direct?.(false); WebPush.forget(); cancelUploads(); me = null; newCode = null; badges = {}; events?.close(); events = null; history.replaceState(null, '', '#/'); render(); }
 
 addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => {
@@ -1561,7 +1565,7 @@ document.addEventListener('visibilitychange', () => {
 });
 // სხვა ფაილები (სივრცეები, ზარები, რუკა) ჯერ ჩაიტვირთოს.
 addEventListener('DOMContentLoaded', async () => {
-  try { me = (await api('/api/me')).user; Lock.check(me.id); connect(); enablePush(); }
+  try { me = (await api('/api/me')).user; Lock.check(me.id); connect(); enablePush(); WebPush.sync(); }
   catch (e) { if (e.status === 401) Lock.clear(); if (!e.status && await Music.offline()) toast(t('ინტერნეტთან კავშირი არ არის')); else if (e.status !== 401) toast(e.message); }
   await render();
   answerFromPhone(window.NuboNative?.pending?.()); // აპი ზარზე პასუხისთვის გაიხსნა

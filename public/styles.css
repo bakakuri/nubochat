@@ -1486,3 +1486,10 @@ html.dark .lockdots{color:#A99CFF}
 html.dark .nkinds button,html.dark .nmode,html.dark .ntable{background:#24233D;color:#ECECF8;box-shadow:0 4px 0 #0A0A14}
 html.dark .nkinds button[aria-pressed="true"]{background:linear-gradient(135deg,#6D4AFF,#21A8FD);color:#fff}
 html.dark .nabout,html.dark .nmode small,html.dark .ntable small{color:#A9AAC4}
+
+/* ---- აიფონზე დაყენება ---- */
+button.apk{align-self:center;border:0;background:none;padding:0 12px;cursor:pointer}
+.iosinstall{padding:4px 14px 10px}
+.iosinstall h3{margin:6px 0 10px;text-align:center}
+.iossteps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.45;text-align:left}
+.notifytests .iossteps{padding:14px 14px 14px 36px;border-radius:18px;background:rgba(124,92,255,.1)}

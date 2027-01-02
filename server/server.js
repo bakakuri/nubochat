@@ -8,6 +8,7 @@ const path = require('node:path');
 const { promisify } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
 const fcm = require('./push');
+const webPushModule = require('./webpush');
 const direct = require('./direct');
 const callsModule = require('./calls');
 const locationModule = require('./location');
@@ -39,6 +40,7 @@ const SESSION_DAYS = 30;
 const GROUP_MAX = 50;
 const VOICE_MAX_SEC = 3600;
 fs.mkdirSync(PHOTOS, { recursive: true });
+const webPush = webPushModule(DATA);
 
 const db = new DatabaseSync(path.join(DATA, 'nubo.db'));
 db.exec(`
@@ -59,6 +61,9 @@ CREATE TABLE IF NOT EXISTS push_tokens(
   token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS push_user ON push_tokens(user_id);
 CREATE TABLE IF NOT EXISTS push_reports(user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS web_push(
+  endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, lang TEXT, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS web_push_user ON web_push(user_id);
 CREATE TABLE IF NOT EXISTS rooms(
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, owner INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS members(
@@ -128,6 +133,7 @@ setInterval(() => {
   for (const [k, until] of revealed) if (until < now) revealed.delete(k);
   q('DELETE FROM sessions WHERE expires < ?').run(now);
   q('DELETE FROM push_tokens WHERE session NOT IN (SELECT token FROM sessions)').run();
+  q('DELETE FROM web_push WHERE session NOT IN (SELECT token FROM sessions)').run();
 }, 600000).unref();
 
 // ---- პირდაპირი განახლებები (Server-Sent Events) ----
@@ -323,7 +329,22 @@ async function deliver(userId, make, session = null) {
       for (const t of dead) q('DELETE FROM push_tokens WHERE token = ?').run(t);
     }
   }
-  return sent;
+  return sent + await deliverWeb(userId, make, session);
+}
+// აიფონი და ბრაუზერი. ვისაც აპი ახლა ეკრანზე აქვს, არ ვაწუხებთ (გარდა სატესტოსი, როცა session მითითებულია).
+const WEB_SEEN = 25000; // ღია აპი ყოველ 15 წამში გვეხმიანება
+async function deliverWeb(userId, make, session) {
+  const rows = q(`SELECT p.endpoint, p.p256dh, p.auth, p.lang, p.session FROM web_push p JOIN sessions s ON s.token = p.session
+                  WHERE p.user_id = ?1 AND s.expires > ?2 AND (?3 IS NULL OR p.session = ?3)`).all(userId, Date.now(), session);
+  const onScreen = (token) => [...streams.get(userId) || []].some((s) => s.token === token && s.visible && Date.now() - (s.at || 0) < WEB_SEEN);
+  const results = await Promise.all(rows.filter((r) => session || !onScreen(r.session)).map(async (r) => {
+    const note = make(NOTES[r.lang] ? r.lang : 'ka', 0);
+    if (!note) return 'skipped';
+    const result = await webPush.send(r, { title: note.title, body: note.body, chat: note.chat }, note.ttl ? parseInt(note.ttl, 10) : undefined);
+    if (result === 'gone') q('DELETE FROM web_push WHERE endpoint = ?').run(r.endpoint);
+    return result;
+  }));
+  return results.filter((r) => r === 'ok').length;
 }
 async function notify(from, to, msg, urgent = false) {
   // Nubo-ს არხებში ტელეფონის შეტყობინება არ მიდის: ხალხი ბევრია.
@@ -354,7 +375,7 @@ function callNote(lang, from, callId, video) {
 async function ring(from, userId, callId, video) {
   if (extras.isArchived(userId, String(from.id))) return;
   await deliver(userId, (lang, level) => (level === 2 ? callNote(lang, from, callId, video)
-    : { title: from.name, body: NOTES[lang][3], chat: String(from.id) }));
+    : { title: from.name, body: NOTES[lang][3], chat: String(from.id), ttl: '45s' }));
 }
 // ზარი დასრულდა ან სხვაგან უპასუხეს: ტელეფონმა რეკვა უნდა შეწყვიტოს.
 async function ringEnd(from, userId, callId, reason) {
@@ -614,6 +635,28 @@ async function api(req, res, url) {
     return send(res, 200, { code });
   }
   if (route === 'GET /api/push-config') return send(res, 200, { config: fcm.clientConfig() });
+  if (route === 'GET /api/webpush/key') return send(res, 200, { key: webPush.publicKey });
+  if (route === 'POST /api/webpush') {
+    const b = await readJson(req);
+    limit(`webpush:${me.id}`, 60, 600000);
+    const endpoint = String(b.endpoint || '');
+    const key = String(b.keys?.p256dh || '');
+    const auth = String(b.keys?.auth || '');
+    const valid = endpoint.length <= 2000 && webPush.allowed(endpoint) && /^[A-Za-z0-9_-]{87}=?$/.test(key) && /^[A-Za-z0-9_-]{22}(==)?$/.test(auth);
+    let point = false;
+    try { if (valid) { const ecdh = crypto.createECDH('prime256v1'); ecdh.generateKeys(); ecdh.computeSecret(Buffer.from(key, 'base64url')); point = true; } } catch { /* არასწორი გასაღები */ }
+    if (!point) throw new Fail(400, 'არასწორი მოთხოვნა');
+    q('INSERT OR REPLACE INTO web_push(endpoint, user_id, session, p256dh, auth, lang, created) VALUES(?,?,?,?,?,?,?)')
+      .run(endpoint, me.id, sha(cookieToken(req)), key, auth, Object.hasOwn(NOTES, b.lang) ? b.lang : 'ka', Date.now());
+    q(`DELETE FROM web_push WHERE user_id = ?1 AND endpoint NOT IN
+       (SELECT endpoint FROM web_push WHERE user_id = ?1 ORDER BY created DESC, rowid DESC LIMIT 10)`).run(me.id);
+    return send(res, 200, {});
+  }
+  if (route === 'POST /api/webpush/off') {
+    const b = await readJson(req);
+    q('DELETE FROM web_push WHERE endpoint = ? AND user_id = ?').run(String(b.endpoint || ''), me.id);
+    return send(res, 200, {});
+  }
   // შეტყობინებების შემოწმება: რა აკლია და რას პასუხობს Google.
   if (route === 'GET /api/push/status') {
     const mine = q('SELECT actions FROM push_tokens WHERE user_id = ? AND session = ? ORDER BY created DESC LIMIT 1').get(me.id, sha(cookieToken(req)));
@@ -660,7 +703,7 @@ async function api(req, res, url) {
     const run = () => deliver(me.id, make, session).catch((e) => { console.error('შეტყობინება ვერ გაიგზავნა:', e.message); return 0; });
     if (b.later) { setTimeout(run, 10000).unref(); return send(res, 200, { later: true }); }
     const sent = await run();
-    return send(res, 200, { sent, error: sent ? null : fcm.lastError()?.text || null });
+    return send(res, 200, { sent, error: sent ? null : webPush.lastError()?.text || fcm.lastError()?.text || null });
   }
   if (route === 'POST /api/push-token') {
     const b = await readJson(req);

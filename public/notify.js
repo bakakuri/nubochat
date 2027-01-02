@@ -29,9 +29,9 @@ async function notifyScreen(id) {
 
   async function paint() {
     const phone = phoneStatus();
+    if (!phone && !window.NuboNative && !inApp()) return WebPush.screen(id, note, list, tests);
     if (!phone) {
-      note.textContent = window.NuboNative ? t('ეს ფუნქცია ახალ აპშია. გადმოწერე და დააყენე ახალი ვერსია.')
-        : t('შეტყობინებები და ზარები დახურულ აპზე მუშაობს მხოლოდ Android აპში.');
+      note.textContent = t('ეს ფუნქცია ახალ აპშია. გადმოწერე და დააყენე ახალი ვერსია.');
       list.hidden = true;
       return tests.replaceChildren(el('a', { className: 'primary pill', href: APK }, t('Android აპის ჩამოტვირთვა')));
     }

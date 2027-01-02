@@ -320,6 +320,7 @@ async function filmScreen(id, filmId) {
     el('div', { className: 'filminfo' }, el('h2', {}, film.title), el('p', { className: 'facts' }, ...facts.map((x) => el('span', {}, String(x)))),
       series && !episodes.length ? el('p', {}, t('სერიები ჯერ არ არის დამატებული.')) : el('button', { type: 'button', className: 'watch', onclick: () => play(current) },
         `▶ ${t('ყურება')}${series && current ? ` · ${episodeName(current)}` : ''}`),
+      series && !episodes.length ? null : el('button', { type: 'button', className: 'talk', onclick: () => Watch.start(film.id, series ? current.id : 0) }, t('👥 ერთად ყურება')),
       film.about ? el('p', {}, film.about) : null, series && episodes.length ? chips : null, series ? list : null, talk),
     similar.length ? cineRow(t('მსგავსი ფილმები'), similar.map((f) => filmCard(f))) : null);
   if (autoplayFilm === film.id) { autoplayFilm = 0; play(current); }

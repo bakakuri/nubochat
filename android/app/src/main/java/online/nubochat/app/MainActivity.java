@@ -9,6 +9,9 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.os.CancellationSignal;
+import android.hardware.biometrics.BiometricPrompt;
+import android.hardware.biometrics.BiometricManager;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -317,6 +320,24 @@ public class MainActivity extends Activity {
     }
 
     // საიტიდან გამოძახება: ჩართე შეტყობინებები და დააბრუნე ტოკენი.
+    private CancellationSignal finger;
+
+    private void askFinger() {
+        if (Build.VERSION.SDK_INT < 28) return;
+        if (finger != null) finger.cancel();
+        finger = new CancellationSignal();
+        new BiometricPrompt.Builder(this)
+                .setTitle("Nubo")
+                .setNegativeButton("PIN", getMainExecutor(), (dialog, which) -> { })
+                .build()
+                .authenticate(finger, getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                        web.evaluateJavascript("window.nuboBiometric && window.nuboBiometric(true)", null);
+                    }
+                });
+    }
+
     public class Bridge {
         // ფაილის ჩამოტვირთვა: მხოლოდ ჩვენი საიტის ატვირთული ფაილები.
         @JavascriptInterface
@@ -338,6 +359,29 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean stable() {
             return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0;
+        }
+
+        // ---- აპის ჩაკეტვა ----
+        // თითის ანაბეჭდი: Android 9-დან, თუ ტელეფონში ჩაწერილია.
+        @JavascriptInterface
+        public boolean canBiometric() {
+            if (Build.VERSION.SDK_INT >= 29) {
+                BiometricManager manager = getSystemService(BiometricManager.class);
+                return manager != null && manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
+            }
+            return Build.VERSION.SDK_INT >= 28 && getPackageManager().hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
+        }
+
+        @JavascriptInterface
+        public void biometric() {
+            runOnUiThread(MainActivity.this::askFinger);
+        }
+
+        // ჩაკეტილ აპზე შეტყობინებაში ტექსტი არ ჩანს და ბოლო აპების სიაში ეკრანი დაფარულია.
+        @JavascriptInterface
+        public void lockState(boolean on) {
+            getSharedPreferences("lock", MODE_PRIVATE).edit().putBoolean("on", on).apply();
+            if (Build.VERSION.SDK_INT >= 33) runOnUiThread(() -> setRecentsScreenshotEnabled(!on));
         }
 
         // ზარის დროს ეკრანი არ ქრება.

@@ -53,11 +53,13 @@ public class NuboMessaging extends FirebaseMessagingService {
         boolean test = "1".equals(data.get("test")) || "0".equals(call);
         if (!validChat(chat) || title == null || (MainActivity.visible && !test)) return;
         String body = data.get("body");
+        // აპი ჩაკეტილია: წერილის ტექსტს არ ვაჩენთ.
+        boolean locked = context.getSharedPreferences("lock", Context.MODE_PRIVATE).getBoolean("on", false);
         if ("call".equals(type)) {
             NuboCall.ring(context, data, title, body == null ? "" : body);
             return;
         }
-        if (data.containsKey("reply")) {
+        if (data.containsKey("reply") && !locked) {
             String text = fetchText(chat, data.get("id"));
             if (text != null) {
                 String sender = data.get("sender");

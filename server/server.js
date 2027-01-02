@@ -15,6 +15,9 @@ const aiModule = require('./ai');
 const quotaModule = require('./quota');
 const alertsModule = require('./alerts');
 const release = require('./release');
+const vanishModule = require('./vanish');
+const groupCallModule = require('./groupcall');
+const watchModule = require('./watch');
 const safetyModule = require('./safety');
 const accountModule = require('./account');
 const sosModule = require('./sos');
@@ -221,7 +224,7 @@ function room(id, meId) {
 const target = (me, to, group) => (Number(group) ? { room: room(Number(group), me.id) } : { user: peer(Number(to), me.id) });
 
 const MSG = `SELECT m.id, m.sender, m.recipient, m.group_id, m.body, m.photo, m.voice, m.dur, m.created, m.read_at,
-  m.round, m.lat, m.lng, m.edited, m.deleted, m.deleted_by, m.forwarded, (SELECT name FROM users WHERE id = m.deleted_by) AS deleted_name, m.reply_to, m.file, m.file_name, m.file_size, u.name AS sender_name FROM messages m JOIN users u ON u.id = m.sender`;
+  m.round, m.lat, m.lng, m.edited, m.deleted, m.deleted_by, m.forwarded, m.expires, (SELECT name FROM users WHERE id = m.deleted_by) AS deleted_name, m.reply_to, m.file, m.file_name, m.file_size, u.name AS sender_name FROM messages m JOIN users u ON u.id = m.sender`;
 const getMessage = (id) => q(`${MSG} WHERE m.id = ?`).get(id);
 const memberIds = (roomId) => q('SELECT user_id FROM members WHERE room_id = ?').all(roomId).map((r) => r.user_id);
 function audience(msg) {
@@ -273,6 +276,8 @@ function quoted(me, to, id) {
 function saveMessage(me, to, { body = '', photo = null, voice = null, dur = null, file = null, file_name = null, file_size = null, reply = null, forwarded = null, round = null, lat = null, lng = null, urgent = false, attach = null }) {
   const r = q('INSERT INTO messages(sender, recipient, group_id, body, photo, voice, dur, file, file_name, file_size, reply_to, forwarded, round, lat, lng, created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(me.id, to.user ? to.user.id : 0, to.room ? to.room.id : null, body, photo, voice, dur, file, file_name, file_size, quoted(me, to, reply), forwarded, round, lat, lng, Date.now());
+  const expires = vanish.stamp(me, to);
+  if (expires) q('UPDATE messages SET expires = ? WHERE id = ?').run(expires, r.lastInsertRowid);
   const msg = getMessage(r.lastInsertRowid);
   attach?.(msg.id); // დამატებითი მონაცემი (გამოკითხვა) გაგზავნამდე
   broadcast('message', msg);
@@ -358,6 +363,19 @@ async function ringEnd(from, userId, callId, reason) {
     : { title: from.name, body: CALLS[lang][4], chat: String(from.id), app: { type: 'call-end', call: String(callId), missed: missed ? '1' : '0' } }));
 }
 
+// ჯგუფური ზარი დაიწყო: ჩვეულებრივი შეტყობინება, რომელზე შეხებაც ჯგუფს ხსნის.
+const GROUP_CALL = { ka: 'ჯგუფური ზარი დაიწყო', en: 'Group call started', ru: 'Начался групповой звонок', de: 'Gruppenanruf gestartet' };
+async function groupRing(from, r, ids, video) {
+  const chat = `g${r.id}`;
+  for (const userId of ids) {
+    if (extras.isMuted(userId, chat) || extras.isArchived(userId, chat)) continue;
+    await deliver(userId, (lang, level) => {
+      const note = { title: r.name, body: `${video ? '📹' : '📞'} ${from.name}: ${GROUP_CALL[lang]}`, chat };
+      return level ? { ...note, app: { type: 'gcall' } } : note;
+    });
+  }
+}
+
 // ---- ფაილები ----
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4' };
 const startsWith = (data, hex, at = 0) => data.subarray(at, at + hex.length / 2).equals(Buffer.from(hex, 'hex'));
@@ -407,6 +425,8 @@ function addMember(roomId, userId, history = false) {
 // ოთახი წერილებთან, ფაილებთან და ყველა ჩანაწერთან ერთად.
 function destroyRoom(id) {
   spaces.destroyed(id);
+  vanish.destroyed(id);
+  for (const userId of memberIds(id)) groupCalls.cut(userId, id);
   for (const m of q('SELECT photo, voice, file FROM messages WHERE group_id = ?').all(id)) { removeFile(m.photo); removeFile(m.voice); extras.removeAttachment(m.file); }
   q('DELETE FROM messages WHERE group_id = ?').run(id);
   for (const table of ['members', 'bans']) q(`DELETE FROM ${table} WHERE room_id = ?`).run(id);
@@ -415,6 +435,7 @@ function destroyRoom(id) {
 }
 function removeMember(r, userId) {
   q('DELETE FROM members WHERE room_id = ? AND user_id = ?').run(r.id, userId);
+  groupCalls.cut(userId, r.id);
   q('DELETE FROM space_mods WHERE room_id = ? AND user_id = ?').run(r.id, userId);
   if (q('SELECT official FROM rooms WHERE id = ?').get(r.id)?.official) return; // Nubo-ს არხი რჩება
   // შემქმნელის წასვლისას სივრცე ჯერ მოდერატორს გადაეცემა.
@@ -858,13 +879,16 @@ async function api(req, res, url) {
     res.write('retry: 3000\n\n');
     const s = { res, token: sha(cookieToken(req)), id: crypto.randomBytes(8).toString('hex'), visible: true };
     streams.set(me.id, set.add(s));
-    res.on('close', () => { set.delete(s); if (!set.size && streams.get(me.id) === set) streams.delete(me.id); calls.left(me.id); extras.presence(me.id); });
+    res.on('close', () => { set.delete(s); if (!set.size && streams.get(me.id) === set) streams.delete(me.id); calls.left(me.id); groupCalls.left(me.id); extras.presence(me.id); });
     res.write(`event: hello\ndata: ${JSON.stringify({ id: s.id })}\n\n`);
     extras.presence(me.id);
     calls.replay(me.id, s);
     return;
   }
   if (await calls.handle(route, req, res, url, me) !== false) return;
+  if (await groupCalls.handle(route, req, res, url, me) !== false) return;
+  if (await vanish.handle(route, req, res, url, me) !== false) return;
+  if (await watch.handle(route, req, res, url, me) !== false) return;
   if (await places.handle(route, req, res, url, me) !== false) return;
   if (await assistant.handle(route, req, res, url, me) !== false) return;
   if (await safety.handle(route, req, res, url, me) !== false) return;
@@ -888,7 +912,8 @@ const safety = safetyModule({ db, q, Fail, limit, push, send, readJson, peer, on
 } });
 
 const calls = callsModule({ db, q, Fail, limit, push, streams, send, readJson, peer, ring, ringEnd, safety,
-  secretsDir: process.env.SECRETS_DIR || path.join(__dirname, '..', 'secrets'), turnHost: process.env.TURN_HOST });
+  secretsDir: process.env.SECRETS_DIR || path.join(__dirname, '..', 'secrets'), turnHost: process.env.TURN_HOST,
+  inGroup: (id) => groupCalls.inCall(id) });
 
 const places = locationModule({ db, q, Fail, limit, push, send, readJson, peer, safety });
 
@@ -903,12 +928,17 @@ const nubo = nuboModule({ db, q, Fail, limit, push, send, readJson, data: DATA, 
   readBody, imageType, saveFile, removeFile, photos: PHOTOS, quota });
 
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
-  onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); people.forget(userId); } });
+  onDelete: (userId) => { calls.cut(userId); groupCalls.cut(userId); watch.forget(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); people.forget(userId); } });
 
 const people = peopleModule({ db, q, Fail, limit, send, readJson, safety, extras, data: DATA, photos: PHOTOS, imageType, sendFile, quota, sight });
+const vanish = vanishModule({ db, q, Fail, limit, push, send, readJson, safety, target, audience, spaces,
+  drop: (m) => { removeFile(m.photo); removeFile(m.voice); extras.removeAttachment(m.file); }, prune: () => extras.prune(), everyMs: Number(process.env.VANISH_EVERY_MS) || 0 });
+const groupCalls = groupCallModule({ q, Fail, limit, push, streams, send, readJson, room, memberIds, safety, iceServers: calls.iceServers,
+  busy: calls.isBusy, notify: (from, r, ids, video) => { groupRing(from, r, ids, video).catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message)); } });
+const watch = watchModule({ q, Fail, limit, push, send, readJson, safety, film: nubo.watchable, endpoint: process.env.ARCHIVE_URL });
 const search = searchModule({ q, Fail, limit, send, chatList, spaces, nubo, discover });
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
-  erase: account.erase, alerts: alerts.problems, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });
+  erase: account.erase, alerts: alerts.problems, onBan: (userId) => { calls.cut(userId); groupCalls.cut(userId); places.forget(userId); } });
 
 const nearby = nearbyModule({ Fail, limit, send, endpoint: process.env.OVERPASS_URL });
 const sos = sosModule({ db, q, Fail, limit, send, readJson, peer, safety, places, saveMessage });
@@ -927,7 +957,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000'); // მხოლოდ HTTPS
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: blob: https://i.ytimg.com https://archive.org https://*.archive.org; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://archive.org; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: blob: https://i.ytimg.com https://archive.org https://*.archive.org; media-src 'self' blob: https://archive.org https://*.archive.org; frame-src https://www.youtube-nocookie.com https://archive.org; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);

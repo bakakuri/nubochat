@@ -479,6 +479,16 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
     };
   }
 
-  return { handle, forget, unread, search };
+  // ერთად ყურებისთვის: რას ვუყურებთ (ფილმი ან სერია).
+  function watchable(me, filmId, episodeId) {
+    needOpen('cinema', me);
+    const f = film(filmId);
+    if (f.kind !== 'series') return { source: f.source, ref: f.ref, title: f.title };
+    const e = q('SELECT season, number, source, ref FROM episodes WHERE film_id = ? AND id = ?').get(f.id, episodeId);
+    if (!e) throw new Fail(404, 'ფილმი ვერ მოიძებნა');
+    return { source: e.source, ref: e.ref, title: `${f.title} · ${e.season}×${e.number}` };
+  }
+
+  return { handle, forget, unread, search, watchable };
 };
 module.exports.parseFilm = parseFilm;

@@ -8,7 +8,7 @@ const path = require('node:path');
 const RING_MS = 45000;
 const CID = /^[a-z0-9]{8,32}$/;
 
-module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDir, turnHost, peer, ring, ringEnd, safety }) => {
+module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDir, turnHost, peer, ring, ringEnd, safety, inGroup = () => false }) => {
   db.exec(`CREATE TABLE IF NOT EXISTS calls(id INTEGER PRIMARY KEY AUTOINCREMENT, caller INTEGER NOT NULL, callee INTEGER NOT NULL,
     video INTEGER NOT NULL, created INTEGER NOT NULL, answered INTEGER, ended INTEGER);
     CREATE INDEX IF NOT EXISTS calls_caller ON calls(caller);
@@ -114,7 +114,7 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
       limit(`call:${me.id}`, 10, 600000);
       for (const old of busy(me.id)) end(old, 'ended');
       const video = !!b.video;
-      if (busy(other.id).length) {
+      if (busy(other.id).length || inGroup(other.id)) {
         record(me.id, other.id, video, Date.now());
         return send(res, 200, { busy: true });
       }
@@ -167,5 +167,5 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, secretsDi
     return false;
   }
 
-  return { handle, replay, left, cut, unseen };
+  return { handle, replay, left, cut, unseen, iceServers, isBusy: (userId) => busy(userId).length > 0 };
 };

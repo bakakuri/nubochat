@@ -148,7 +148,7 @@ function connectPeer(c, iceServers) {
 }
 
 async function startCall(person, video) {
-  if (call) return toast(t('უკვე ზარზე ხარ'));
+  if (call || gcall) return toast(t('უკვე ზარზე ხარ'));
   const c = { state: 'out', peer: person, video, in: [], out: [], early: [], ready: false };
   call = c;
   try {

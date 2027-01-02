@@ -1357,3 +1357,48 @@ html.dark .nownext .trow{background:rgba(255,255,255,.1)}
 .placebar{flex-direction:column;align-items:stretch;text-align:center}
 .placebar button{max-width:none;justify-content:center}
 }
+/* ---- ქრებადი შეტყობინებები ---- */
+.fades{display:inline-flex;vertical-align:middle;margin-right:3px}
+.fades svg{width:12px;height:12px}
+.timerbar,.gbar{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;margin:0 12px 6px;padding:8px 12px;border-radius:14px;font-size:12.5px;font-weight:600}
+.timerbar{background:rgba(255,255,255,.7);color:#55566E}
+.gbar{background:#0B7A55;color:#fff;font-size:13.5px}
+.gbar svg{width:18px;height:18px}
+.gbar b{margin-left:auto;padding:3px 10px;border-radius:10px;background:#fff;color:#0B7A55}
+/* ---- ჯგუფური ზარი ---- */
+.callui.group{padding:calc(14px + env(safe-area-inset-top)) 10px calc(22px + env(safe-area-inset-bottom));gap:10px}
+.callui.group .ghead{text-align:center}
+.ggrid{flex:1;min-height:0;width:100%;max-width:480px;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:8px}
+.ggrid[data-count="1"],.ggrid[data-count="2"]{grid-template-columns:1fr}
+.gtile{position:relative;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:20px;overflow:hidden;background:rgba(255,255,255,.12)}
+.gtile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+.gtile.seeing video{opacity:1}
+.gtile.seeing .av{display:none}
+.gtile.mine video{transform:scaleX(-1)}
+.gtile b,.gtile small{position:relative;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.gtile.seeing b{position:absolute;left:10px;bottom:8px}
+.gring{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));max-width:460px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:20px;z-index:20}
+.gring div{flex:1;min-width:0;display:flex;flex-direction:column}
+.gring small{font-size:12px;color:#55566E}
+.gring .gjoin{padding:8px 14px;border-radius:16px;background:#0B7A55;color:#fff;font-weight:700}
+/* ---- ერთად ყურება ---- */
+.watchroom{display:flex;flex-direction:column;gap:12px;padding:10px 14px 24px}
+.watchroom>video{width:100%;max-height:60vh;border-radius:16px;background:#000}
+.watchers{text-align:center;color:#55566E;font-size:13.5px}
+/* ---- აპის ჩაკეტვა ---- */
+.lockscreen{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;overflow:auto;background:linear-gradient(160deg,#E9E5FF,#F3F3FA 55%,#DDF1FF)}
+.lockscreen img{width:64px;height:64px;border-radius:18px}
+.lockscreen h2{font-size:19px}
+.lockdots{height:28px;font-size:22px;letter-spacing:8px;color:#5443D6}
+.locknote{min-height:18px;color:#B11E34;font-size:13px;font-weight:600}
+.lockpad{display:grid;grid-template-columns:repeat(3,72px);gap:10px 18px;justify-content:center}
+.lockkey{width:72px;height:60px;border-radius:30px;background:#fff;font-size:24px;font-weight:600;box-shadow:0 4px 14px rgba(60,50,140,.10)}
+.lockok{min-width:220px;height:46px;margin-top:6px;border-radius:23px;background:#5443D6;color:#fff;font-weight:700}
+.lockmore{padding:8px 14px;color:#55566E;font-size:13.5px}
+.lockask{position:absolute;inset:auto 12px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px;border-radius:24px;background:#fff;box-shadow:0 10px 40px rgba(60,50,140,.25);text-align:center}
+.toast{z-index:50}
+html.dark .timerbar{background:rgba(255,255,255,.08);color:#C9CAE0}
+html.dark .gring small,html.dark .watchers,html.dark .lockmore{color:#A9AAC4}
+html.dark .lockscreen{background:linear-gradient(160deg,#1D1A3A,#12121F 55%,#101E30);color:#ECECF8}
+html.dark .lockkey,html.dark .lockask{background:#24233D;color:#ECECF8}
+html.dark .lockdots{color:#A99CFF}

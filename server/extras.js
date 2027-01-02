@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { scrubPlace } = require('./scrub');
 
 const REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 // ჩატში ფაილის ზომა შეზღუდული არ არის — მხოლოდ დისკზე თავისუფალი ადგილით.
@@ -11,7 +12,7 @@ const PIN_MAX = 5;
 const MUTE_HOURS = [1, 8, 168];
 const NOTE_MAX_SEC = 60; // მრგვალი ვიდეო-შეტყობინება
 
-module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile, photos }) => {
+module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile, photos, quota }) => {
   const FILES = path.join(data, 'files');
   fs.mkdirSync(FILES, { recursive: true });
   for (const f of fs.readdirSync(FILES)) if (f.endsWith('.part')) fs.rmSync(path.join(FILES, f), { force: true });
@@ -82,6 +83,9 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
   const isMuted = (userId, chat) => !!pref(userId, chat)?.muted;
   const isArchived = (userId, chat) => !!pref(userId, chat)?.archived;
   const freeBytes = () => { const disk = fs.statfsSync(FILES); return Math.max(0, disk.bavail * disk.bsize - DISK_RESERVE); };
+
+  // რამდენის მიღება შეიძლება და რა ვუთხრათ, თუ გადააჭარბა: მომხმარებლის ლიმიტი ან დისკი.
+  const fit = (left) => { const free = freeBytes(); return left < free ? [left, quota.FULL] : [free, 'სერვერზე ადგილი აღარ არის']; };
 
   // ---- ფაილის ატვირთვა: პირდაპირ დისკზე ----
   function receive(req, temp, max = freeBytes(), tooBig = 'სერვერზე ადგილი აღარ არის') {
@@ -209,13 +213,15 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
       if (declared > freeBytes()) throw new Fail(507, 'სერვერზე ადგილი აღარ არის');
       const name = String(url.searchParams.get('name') || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069/\\]+/g, ' ').trim().slice(-100) || 'file';
       const temp = path.join(FILES, `${crypto.randomBytes(16).toString('hex')}.part`);
-      const { size, head } = await receive(req, temp);
+      const space = quota.hold(me, declared);
+      const { size, head } = await receive(req, temp, ...fit(space.left)).finally(space.release);
       if (!size) { fs.rmSync(temp, { force: true }); throw new Fail(400, 'ფაილი ცარიელია'); }
       const kind = videoType(name, head);
       const round = url.searchParams.get('round') === '1' ? 1 : null;
       if (round && kind === 'bin') { fs.rmSync(temp, { force: true }); throw new Fail(400, 'ვიდეოს ფორმატი ვერ ვიცანი'); }
       const dur = round ? Math.min(NOTE_MAX_SEC, Math.max(1, Math.round(Number(url.searchParams.get('dur')) || 1))) : null;
       const file = `${crypto.randomBytes(16).toString('hex')}.${kind}`;
+      await scrubPlace(temp); // ვიდეო და ფოტო ფაილად: გადაღების ადგილი არ მიჰყვება
       fs.renameSync(temp, path.join(FILES, file));
       const reply = url.searchParams.get('reply');
       return send(res, 200, { message: saveMessage(me, to, { file, file_name: name, file_size: size, round, dur, reply }) });
@@ -236,5 +242,5 @@ module.exports = ({ db, q, Fail, limit, push, streams, send, readJson, data, saf
     return false;
   }
 
-  return { handle, receive, presence, status, prefs, isMuted, isArchived, removeAttachment, prune, REACTIONS };
+  return { handle, receive, fit, presence, status, prefs, isMuted, isArchived, removeAttachment, prune, REACTIONS };
 };

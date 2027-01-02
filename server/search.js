@@ -1,7 +1,7 @@
 'use strict';
 // გლობალური ძიება: ადამიანები, ჩატები, სივრცეები, არხები, შეტყობინებები, ფილმები.
 
-module.exports = ({ q, Fail, limit, send, chatList, spaces, nubo }) => {
+module.exports = ({ q, Fail, limit, send, chatList, spaces, nubo, discover }) => {
   const LOOK = 4000; // შეტყობინებებში ბოლო ამდენს ვამოწმებთ
   // SQLite-ის lower() მხოლოდ ლათინურს ცვლის, ამიტომ შედარება JS-შია.
   const has = (text, term) => String(text || '').toLowerCase().includes(term);
@@ -19,9 +19,9 @@ module.exports = ({ q, Fail, limit, send, chatList, spaces, nubo }) => {
     const name = term.replace(/^@/, '');
     if (!/^[a-z0-9_]{2,24}$/.test(name)) return known.slice(0, 30);
     const seen = new Set(known.map((u) => u.id));
-    const others = q(`SELECT id, username, name, avatar FROM users WHERE username LIKE ?1 ESCAPE '\\' AND id != ?2 AND deleted IS NULL AND banned IS NULL
-      AND id NOT IN (SELECT user_id FROM blocks WHERE blocked_id = ?2) ORDER BY username LIMIT 20`).all(name.replace(/_/g, '\\_') + '%', me.id);
-    return [...known, ...others.filter((u) => !seen.has(u.id))].slice(0, 30);
+    const others = q(`SELECT id, username, name, avatar, closed FROM users WHERE username LIKE ?1 ESCAPE '\\' AND id != ?2 AND deleted IS NULL AND banned IS NULL
+      AND id NOT IN (SELECT user_id FROM blocks WHERE blocked_id = ?2) ORDER BY username = ?3 DESC, username LIMIT 60`).all(name.replace(/_/g, '\\_') + '%', me.id, name);
+    return [...known, ...discover(me, others.filter((u) => !seen.has(u.id)), name).slice(0, 20)].slice(0, 30);
   }
 
   function messages(me, term) {

@@ -23,5 +23,13 @@ docker compose run --rm --no-deps -T --entrypoint sh web -c '
   rm -rf /data/nubo.db /data/nubo.db-wal /data/nubo.db-shm /data/photos
   mv /data/restore/nubo.db /data/restore/photos /data/
   rmdir /data/restore' < "$KEEP"
+# ფაილები, ვიდეოები და მუსიკა: ასლიდან ბრუნდება ყველაფერი (ფაილები არ იცვლება, ამიტომ გადაწერა უვნებელია). ჯერ ბოლო 14 დღეში წაშლილები.
+for from in backups/media/.deleted backups/media; do
+  [ -d "$from" ] || continue
+  set --
+  for dir in files album videos music; do if [ -d "$from/$dir" ]; then set -- "$@" "$dir"; fi; done
+  [ $# -gt 0 ] || continue
+  tar -cf - -C "$from" "$@" | docker compose run --rm --no-deps -T --entrypoint sh web -c 'tar -xf - -C /data'
+done
 docker compose up -d web
 echo "აღდგა."

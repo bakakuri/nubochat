@@ -12,6 +12,7 @@ const direct = require('./direct');
 const callsModule = require('./calls');
 const locationModule = require('./location');
 const aiModule = require('./ai');
+const quotaModule = require('./quota');
 const safetyModule = require('./safety');
 const accountModule = require('./account');
 const sosModule = require('./sos');
@@ -118,6 +119,7 @@ function limit(key, max, windowMs) {
 setInterval(() => {
   const now = Date.now();
   for (const [k, h] of hits) if (h.reset < now) hits.delete(k);
+  for (const [k, until] of revealed) if (until < now) revealed.delete(k);
   q('DELETE FROM sessions WHERE expires < ?').run(now);
   q('DELETE FROM push_tokens WHERE session NOT IN (SELECT token FROM sessions)').run();
 }, 600000).unref();
@@ -177,10 +179,34 @@ function startSession(req, res, user, extra = {}) {
   q('INSERT INTO sessions(token, user_id, expires) VALUES(?,?,?)').run(sha(token), user.id, Date.now() + SESSION_DAYS * DAY);
   send(res, 200, { user, ...extra }, { 'Set-Cookie': cookie(req, token, SESSION_DAYS * 86400) });
 }
+// ---- დახურული პროფილი ----
+// უცხოს ის ID-ით არ ეხსნება. ნაცნობია: მიმოწერა, საერთო ჯგუფი, ზარი, ჩემთვის გაზიარება ან SOS — და ადმინი.
+const revealed = new Map(); // „ვინ:ვინ“ -> ვადა: ზუსტი სახელით ნაპოვნი (შეუძლია მისწეროს, ფოტოს ვერ ხედავს)
+const known = (meId, id) => !!q(`SELECT 1 WHERE EXISTS(SELECT 1 FROM users WHERE id = ?1 AND admin IS NOT NULL)
+  OR EXISTS(SELECT 1 FROM messages WHERE group_id IS NULL AND ((sender = ?1 AND recipient = ?2) OR (sender = ?2 AND recipient = ?1)))
+  OR EXISTS(SELECT 1 FROM members a JOIN members b ON b.room_id = a.room_id WHERE a.user_id = ?1 AND b.user_id = ?2)
+  OR EXISTS(SELECT 1 FROM calls WHERE (caller = ?1 AND callee = ?2) OR (caller = ?2 AND callee = ?1))
+  OR EXISTS(SELECT 1 FROM shares WHERE user_id = ?2 AND viewer_id = ?1)
+  OR EXISTS(SELECT 1 FROM sos WHERE user_id = ?2 AND contact_id = ?1)`).get(meId, id);
+// 0 — არ ჩანს, 1 — მხოლოდ სახელი, 2 — ჩვეულებრივად.
+function sight(meId, u) {
+  if (!u.closed || u.id === meId || known(meId, u.id)) return 2;
+  return revealed.get(`${meId}:${u.id}`) > Date.now() ? 1 : 0;
+}
+// სახელით ძებნის შედეგი: დახურული უცხო ჩანს მხოლოდ ზუსტი სახელის ჩაწერისას.
+function discover(me, users, term) {
+  return users.flatMap(({ closed, ...u }) => {
+    if (!closed || known(me.id, u.id)) return [u];
+    if (u.username !== term) return [];
+    revealed.set(`${me.id}:${u.id}`, Date.now() + DAY);
+    return [{ ...u, avatar: null }];
+  });
+}
 function peer(id, meId) {
-  const u = Number.isSafeInteger(id) && id !== meId && q('SELECT id, username, name, avatar FROM users WHERE id = ? AND deleted IS NULL').get(id);
-  if (!u) throw new Fail(404, 'მომხმარებელი ვერ მოიძებნა');
-  return u;
+  const u = Number.isSafeInteger(id) && id !== meId && q('SELECT id, username, name, avatar, closed FROM users WHERE id = ? AND deleted IS NULL').get(id);
+  const level = u ? sight(meId, u) : 0;
+  if (!level) throw new Fail(404, 'მომხმარებელი ვერ მოიძებნა');
+  return { id: u.id, username: u.username, name: u.name, avatar: level > 1 ? u.avatar : null };
 }
 // ჯგუფი ჩანს მხოლოდ წევრისთვის.
 function room(id, meId) {
@@ -486,9 +512,15 @@ async function api(req, res, url) {
     const username = String(b.username || '').trim().toLowerCase();
     limit(`login:${ip}`, 20, 600000);
     limit(`login:${ip}:${username}`, 8, 600000);
+    // ბევრი IP-დან გამოცნობა: ერთ ანგარიშზე საათში 50 წარუმატებელი ცდა.
+    const wrong = hits.get(`wrong:${username}`);
+    if (wrong && wrong.reset > Date.now() && wrong.n >= 50) throw new Fail(429, 'ძალიან ბევრი მცდელობაა. ცოტა ხანში სცადე.');
     const u = q('SELECT * FROM users WHERE username = ?').get(username);
     const hash = await scrypt(String(b.password || '').slice(0, 100), u ? u.salt : 'nubo', 64);
-    if (!u || !crypto.timingSafeEqual(hash, u.hash)) throw new Fail(401, 'სახელი ან პაროლი არასწორია');
+    if (!u || !crypto.timingSafeEqual(hash, u.hash)) {
+      limit(`wrong:${username}`, Infinity, 3600000);
+      throw new Fail(401, 'სახელი ან პაროლი არასწორია');
+    }
     if (u.banned) throw new Fail(403, 'ანგარიში დაბლოკილია');
     return startSession(req, res, { id: u.id, username: u.username, name: u.name, avatar: u.avatar, hasCode: u.recovery ? 1 : 0, admin: u.admin ? 1 : 0 });
   }
@@ -613,10 +645,11 @@ async function api(req, res, url) {
     const term = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '');
     if (!/^[a-z0-9_]{2,24}$/.test(term)) return send(res, 200, { users: [] });
     limit(`find:${me.id}`, 60, 60000);
-    const users = q(`SELECT id, username, name, avatar FROM users WHERE username LIKE ?1 ESCAPE '\\' AND id != ?2 AND deleted IS NULL AND banned IS NULL
-      AND id NOT IN (SELECT user_id FROM blocks WHERE blocked_id = ?2) ORDER BY username LIMIT 20`)
-      .all(term.replace(/_/g, '\\_') + '%', me.id);
-    return send(res, 200, { users });
+    // ზუსტი სახელი პირველია, რომ ლიმიტმა არ მოაჭრას.
+    const users = q(`SELECT id, username, name, avatar, closed FROM users WHERE username LIKE ?1 ESCAPE '\\' AND id != ?2 AND deleted IS NULL AND banned IS NULL
+      AND id NOT IN (SELECT user_id FROM blocks WHERE blocked_id = ?2) ORDER BY username = ?3 DESC, username LIMIT 60`)
+      .all(term.replace(/_/g, '\\_') + '%', me.id, term);
+    return send(res, 200, { users: discover(me, users, term).slice(0, 20) });
   }
   if (route === 'GET /api/user') {
     const user = peer(Number(url.searchParams.get('id')), me.id);
@@ -721,6 +754,7 @@ async function api(req, res, url) {
     const data = await readBody(req, 3 * 1024 * 1024);
     const ext = imageType(data);
     if (!ext) throw new Fail(400, 'მხოლოდ JPG ან PNG ფოტო');
+    quota.check(me, data.length);
     return send(res, 200, { message: saveMessage(me, to, { photo: saveFile(data, ext), reply: url.searchParams.get('reply') }) });
   }
 
@@ -731,6 +765,7 @@ async function api(req, res, url) {
     const data = await readBody(req, 32 * 1024 * 1024); // ერთ საათზე მეტი ხმოვანი
     const ext = audioType(data);
     if (!ext) throw new Fail(400, 'ხმოვანის ფორმატი ვერ ვიცანი');
+    quota.check(me, data.length);
     const dur = Math.min(VOICE_MAX_SEC, Math.max(1, Math.round(Number(url.searchParams.get('dur')) || 1)));
     return send(res, 200, { message: saveMessage(me, to, { voice: saveFile(data, ext), dur, reply: url.searchParams.get('reply') }) });
   }
@@ -854,18 +889,20 @@ const calls = callsModule({ db, q, Fail, limit, push, streams, send, readJson, p
 
 const places = locationModule({ db, q, Fail, limit, push, send, readJson, peer, safety });
 
-const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson, data: DATA, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile, photos: PHOTOS });
+const quota = quotaModule({ q, Fail, data: DATA, limitGB: process.env.USER_QUOTA_GB });
+
+const extras = extrasModule({ db, q, Fail, limit, push, streams, send, readJson, data: DATA, safety, target, room, getMessage, memberIds, broadcast, saveMessage, view, sendFile, photos: PHOTOS, quota });
 
 const spaces = spacesModule({ db, q, Fail, limit, push, send, readJson, readBody, safety, memberIds, addMember, removeMember, destroyRoom, groupChanged, getMessage, broadcast, saveMessage, saveFile, removeFile, imageType, sendFile, photos: PHOTOS });
 
 const nubo = nuboModule({ db, q, Fail, limit, push, send, readJson, data: DATA, safety, receive: extras.receive, sendFile, addMember, memberIds, destroyRoom, groupChanged,
-  readBody, imageType, saveFile, removeFile, photos: PHOTOS });
+  readBody, imageType, saveFile, removeFile, photos: PHOTOS, quota });
 
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
   onDelete: (userId) => { calls.cut(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); people.forget(userId); } });
 
-const people = peopleModule({ db, q, Fail, limit, send, readJson, safety, extras, data: DATA, photos: PHOTOS, imageType, sendFile });
-const search = searchModule({ q, Fail, limit, send, chatList, spaces, nubo });
+const people = peopleModule({ db, q, Fail, limit, send, readJson, safety, extras, data: DATA, photos: PHOTOS, imageType, sendFile, quota, sight });
+const search = searchModule({ q, Fail, limit, send, chatList, spaces, nubo, discover });
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
   erase: account.erase, onBan: (userId) => { calls.cut(userId); places.forget(userId); } });
 
@@ -884,6 +921,7 @@ files.set('/', files.get('/index.html'));
 const server = http.createServer(async (req, res) => {
   res.on('error', () => {}); // გაწყვეტილი კავშირი სერვერს არ უნდა აჩერებდეს
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000'); // მხოლოდ HTTPS
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: blob: https://i.ytimg.com https://archive.org https://*.archive.org; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://archive.org; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   try {

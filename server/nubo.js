@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { scrubPlace } = require('./scrub');
 const musicModule = require('./music');
 
 const VIDEO_MAX = 40 * 1024 * 1024;
@@ -36,7 +37,7 @@ function parseFilm(link) {
 const videoType = (head) => (head.subarray(4, 8).toString() === 'ftyp' ? 'mp4' : head.subarray(0, 4).toString('hex') === '1a45dfa3' ? 'webm' : null);
 
 module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, receive, sendFile, addMember, memberIds, destroyRoom, groupChanged,
-  readBody, imageType, saveFile, removeFile, photos }) => {
+  readBody, imageType, saveFile, removeFile, photos, quota }) => {
   const VIDEOS = path.join(data, 'videos');
   fs.mkdirSync(VIDEOS, { recursive: true });
   for (const f of fs.readdirSync(VIDEOS)) if (f.endsWith('.part')) fs.rmSync(path.join(VIDEOS, f), { force: true });
@@ -159,10 +160,12 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
     if (used + declared > VIDEOS_TOTAL || disk.bavail * disk.bsize < DISK_RESERVE + declared) throw new Fail(507, 'სერვერზე ადგილი აღარ არის');
     const caption = String(url.searchParams.get('caption') || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim().slice(0, 300);
     const temp = path.join(VIDEOS, `${crypto.randomBytes(16).toString('hex')}.part`);
-    const { size, head } = await receive(req, temp, VIDEO_MAX, 'ვიდეო 40 MB-ზე დიდია');
+    const space = quota.hold(me, declared);
+    const { size, head } = await receive(req, temp, Math.min(VIDEO_MAX, space.left), space.left < VIDEO_MAX ? quota.FULL : 'ვიდეო 40 MB-ზე დიდია').finally(space.release);
     const type = videoType(head);
     if (!type) { fs.rmSync(temp, { force: true }); throw new Fail(400, 'მხოლოდ MP4 ან WebM ვიდეო'); }
     const file = `${crypto.randomBytes(16).toString('hex')}.${type}`;
+    await scrubPlace(temp);
     fs.renameSync(temp, path.join(VIDEOS, file));
     const id = Number(q('INSERT INTO videos(user_id, file, size, caption, created) VALUES(?,?,?,?,?)').run(me.id, file, size, caption, Date.now()).lastInsertRowid);
     return send(res, 200, { video: video(id, me) });

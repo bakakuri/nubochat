@@ -1324,7 +1324,7 @@ function settingsScreen() {
       setting('moon', t('მუქი რეჟიმი'), {}, toggleSwitch(isDark(), t('მუქი რეჟიმი'), setTheme)),
       setting('spark', t('ანიმაციები'), {}, toggleSwitch(Motion.on, t('ანიმაციები'), Motion.set)),
       setting('eye', t('ონლაინ სტატუსის ჩვენება'), {}, statusSwitch),
-      setting('lock', el('span', {}, t('დახურული პროფილი'), el('small', {}, t('სიაში არ გამოჩნდები და ანკეტა-ალბომს ვერავინ ნახავს. ადმინისტრატორი ხედავს.'))), {}, shutSwitch)),
+      setting('lock', el('span', {}, t('დახურული პროფილი'), el('small', {}, t('სიაში არ გამოჩნდები, უცხო მხოლოდ ზუსტი სახელით გიპოვის და ანკეტა-ალბომს ვერავინ ნახავს. ადმინისტრატორი ხედავს.'))), {}, shutSwitch)),
     el('div', { className: 'settings' },
       setting('alert', t('SOS კონტაქტები'), { onclick: () => sosContacts() }),
       setting('block', t('დაბლოკილები'), { href: '#/blocked' })),
@@ -1388,7 +1388,7 @@ async function render() {
     else await chatsScreen(id);
   } catch (e) {
     toast(e.message);
-    if (route && id === renderId) location.hash = '#/';
+    if ((route || userPage) && id === renderId) location.hash = '#/';
   }
 }
 const sendPresence = () => {

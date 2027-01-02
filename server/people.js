@@ -1,34 +1,18 @@
 'use strict';
 // მომხმარებლების სია, პროფილის გვერდი, ანკეტა და ალბომი.
-// დახურულ პროფილს ხედავს მხოლოდ თვითონ და ადმინი: არ ჩანს სიაში, ანკეტა და ალბომი იმალება.
+// დახურული პროფილი სიაში არ ჩანს, ანკეტა და ალბომი იმალება (ხედავს თვითონ და ადმინი).
+// უცხო მას ვერც ID-ით ხსნის — მხოლოდ ზუსტი მომხმარებლის სახელით, ფოტოს გარეშე.
 // მდებარეობა: მხოლოდ თვითონ თუ ჩართავს; ინახება დამრგვალებული (~1 კმ), სხვას მხოლოდ მანძილი ჩანს.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { scrubPlace } = require('./scrub');
 
 const PAGE = 40;
 const ALBUM_MAX = 200;
 const PHOTO_MAX = 12 * 1024 * 1024;
 
-// ტელეფონი ვიდეოში გადაღების ადგილს წერს („+41.7151+044.8271/“). ციფრებს ვანულებთ;
-// ფაილის ზომა და აგებულება არ იცვლება.
-async function scrubPlace(file) {
-  const fd = await fs.promises.open(file, 'r+');
-  try {
-    const buffer = Buffer.alloc(1 << 20);
-    const keep = 64; // ნაწილების საზღვარზე გაყოფილი ჩანაწერისთვის
-    for (let at = 0; ;) {
-      const { bytesRead } = await fd.read(buffer, 0, buffer.length, at);
-      for (const m of buffer.toString('latin1', 0, bytesRead).matchAll(/[+-]\d\d\.\d{2,8}[+-]\d{3}\.\d{2,8}/g)) {
-        await fd.write(Buffer.from(m[0].replace(/\d/g, '0'), 'latin1'), 0, m[0].length, at + m.index);
-      }
-      if (bytesRead < buffer.length) break;
-      at += bytesRead - keep;
-    }
-  } finally { await fd.close(); }
-}
-
-module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, data, photos: DIR, imageType, sendFile }) => {
+module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, data, photos: DIR, imageType, sendFile, quota, sight }) => {
   db.exec(`CREATE TABLE IF NOT EXISTS profiles(user_id INTEGER PRIMARY KEY, phone TEXT, email TEXT, birth TEXT, bio TEXT, lat REAL, lon REAL);
     CREATE TABLE IF NOT EXISTS album(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, file TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS album_user ON album(user_id, id);
@@ -79,11 +63,12 @@ module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, data, ph
 
   function page(me, id) {
     const u = Number.isSafeInteger(id) && q('SELECT id, username, name, avatar, closed FROM users WHERE id = ? AND deleted IS NULL AND (banned IS NULL OR ?2 = 1)').get(id, me.admin ? 1 : 0);
-    if (!u) throw new Fail(404, 'მომხმარებელი ვერ მოიძებნა');
+    const level = u ? sight(me.id, u) : 0; // 0 — უცხოსთვის დახურული
+    if (!level) throw new Fail(404, 'მომხმარებელი ვერ მოიძებნა');
     const self = u.id === me.id;
     const open = may(me, u.id);
     const info = row(u.id);
-    const out = { user: { id: u.id, username: u.username, name: u.name, avatar: u.avatar }, closed: u.closed ? 1 : 0, open,
+    const out = { user: { id: u.id, username: u.username, name: u.name, avatar: level > 1 ? u.avatar : null }, closed: u.closed ? 1 : 0, open,
       blocked: !self && safety.hasBlocked(me.id, u.id), km: null, profile: null, album: [], located: self && info?.lat != null };
     if (!self) out.status = extras.status(u.id, me.id);
     if (!open) return out;
@@ -113,7 +98,8 @@ module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, data, ph
     limit(`album:${me.id}`, 60, 600000);
     if (q('SELECT COUNT(*) AS n FROM album WHERE user_id = ?').get(me.id).n >= ALBUM_MAX) throw new Fail(400, 'ალბომი სავსეა');
     const temp = path.join(VIDEOS, `${crypto.randomBytes(16).toString('hex')}.part`);
-    const { size, head } = await extras.receive(req, temp);
+    const room = quota.hold(me, Number(req.headers['content-length']) || 0);
+    const { size, head } = await extras.receive(req, temp, ...extras.fit(room.left)).finally(room.release);
     let ext = imageType(head);
     if (!ext && head.subarray(4, 8).toString() === 'ftyp') ext = 'mp4';
     if (!ext && head.subarray(0, 4).toString('hex') === '1a45dfa3') ext = 'webm';
@@ -123,7 +109,7 @@ module.exports = ({ db, q, Fail, limit, send, readJson, safety, extras, data, ph
       throw new Fail(400, 'მხოლოდ ფოტო ან ვიდეო (JPG, PNG, MP4, WEBM)');
     }
     const file = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
-    if (!photo) await scrubPlace(temp);
+    await scrubPlace(temp);
     if (photo) { fs.copyFileSync(temp, where(file)); fs.rmSync(temp, { force: true }); }
     else fs.renameSync(temp, where(file));
     const r = q('INSERT INTO album(user_id, file, kind, created) VALUES(?,?,?,?)').run(me.id, file, photo ? 'photo' : 'video', Date.now());

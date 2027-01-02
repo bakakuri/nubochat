@@ -10,6 +10,7 @@ services:
       - ./secrets:/secrets:ro
     environment:
       SECRETS_DIR: /secrets
+      USER_QUOTA_GB: ${USER_QUOTA_GB:-5}
 
   # TURN: ზარი მაშინაც რომ შედგეს, როცა ორი ტელეფონი პირდაპირ ვერ უკავშირდება.
   turn:

@@ -67,7 +67,7 @@ async function nuboScreen(id, section, arg) {
   return arg ? topicScreen(id, arg) : langScreen(id);
 }
 
-// ---- თამაშები: სამაგიდო თამაშების ვიტრინა (ჯერ არცერთი არ იხსნება) ----
+// ---- თამაშები: ნარდი იხსნება, დანარჩენი მალე ----
 const BOARD_GAMES = [
   ['♟️', 'ჭადრაკი'], ['⚫', 'შაში'], ['🎲', 'ნარდი'], ['⚅', 'დომინო'], ['❌', 'იქს-ნოლი'], ['🔴', 'ოთხი ზედიზედ'],
   ['⚪', 'გო'], ['🟢', 'რევერსი'], ['⭕', 'ხუთი ზედიზედ'], ['🎯', 'ლუდო'], ['🚢', 'ზღვის ბრძოლა'], ['🐍', 'კიბეები და გველები'],
@@ -77,7 +77,9 @@ const BOARD_GAMES = [
 function gamesScreen() {
   app.replaceChildren(subhead('#/spaces', t('თამაშები')), el('div', { className: 'scroll' },
     el('p', { className: 'hint' }, t('სამაგიდო თამაშები მეგობრებთან — სათითაოდ დაემატება.')),
-    el('div', { className: 'games' }, ...BOARD_GAMES.map(([mark, name]) => el('div', { className: 'game', 'aria-disabled': 'true' },
+    el('a', { className: 'gamehero', href: '#/nardi' }, el('i', { 'aria-hidden': 'true' }, '🎲'),
+      el('span', {}, el('b', {}, t('ნარდი')), el('small', {}, t('მეგობართან, კომპიუტერთან ან ერთ ტელეფონზე'))), el('em', {}, t('თამაში'))),
+    el('div', { className: 'games' }, ...BOARD_GAMES.filter(([, name]) => name !== 'ნარდი').map(([mark, name]) => el('div', { className: 'game', 'aria-disabled': 'true' },
       el('i', { 'aria-hidden': 'true' }, mark), el('b', {}, t(name)), el('span', { className: 'soon' }, t('მალე დაემატება')))))), nav('spaces'));
   view = {};
 }

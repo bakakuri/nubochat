@@ -83,7 +83,7 @@ const avatar = (u, small) => el('div', { className: `av c${u.id % 5}${small ? ' 
   u.avatar ? el('img', { src: `/api/avatars/${u.avatar}`, alt: '' }) : [...u.name][0].toUpperCase());
 const duration = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const preview = (m) => (m.deleted ? t('წაშლილი შეტყობინება') : m.photo ? t('ფოტო') : m.voice ? t('ხმოვანი')
-  : m.round ? t('ვიდეო შეტყობინება') : m.lat != null ? t('მდებარეობა') : m.file ? (isVideo(m.file) ? t('ვიდეო') : m.file_name) : Watch.preview(Music.preview(m.body)));
+  : m.round ? t('ვიდეო შეტყობინება') : m.lat != null ? t('მდებარეობა') : m.file ? (isVideo(m.file) ? t('ვიდეო') : m.file_name) : Nardi.preview(Watch.preview(Music.preview(m.body))));
 // Intl-ს ქართული ყველა მოწყობილობაზე არ აქვს, ამიტომ დროსა და თარიღს თვითონ ვაწყობთ.
 const two = (n) => String(n).padStart(2, '0');
 const time = (ts) => { const d = new Date(ts); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
@@ -723,7 +723,7 @@ async function chatScreen(id, peerId, isGroup) {
       : m.lat != null ? locationNode(m)
       : m.file ? fileNode(m, () => { if (bottom.stuck) toBottom(); })
       : m.poll ? el('div', { className: 'pollbox' }, el('b', {}, `📊 ${m.body}`), pollFor(m))
-      : Music.card(m.body) || Watch.card(m.body) || m.body;
+      : Music.card(m.body) || Watch.card(m.body) || Nardi.card(m.body) || m.body;
     const media = !m.deleted && (m.photo || m.lat != null || (m.file && isVideo(m.file)));
     const card = el('div', { className: `bubble${mine ? ' me' : ''}${media ? ' media' : ''}${!m.deleted && m.round ? ' rounded' : ''}` },
       isGroup && !mine ? el('div', { className: `who t${m.sender % 5}` }, m.sender_name) : null,
@@ -1408,7 +1408,7 @@ async function render() {
   document.querySelector('.shade')?.remove();
   if (!me) { hangUp(); leaveGroupCall(); stopWatching(); shareStore.set(0); Music.stop(); }
   app.classList.toggle('sky', !me || !!newCode || location.hash === '#/privacy');
-  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin', '#/notify', '#/people', '#/anketa', '#/settings'].includes(location.hash) || /^#\/u\/\d+$/.test(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/(watch|nubo\/(lang|lounge|cinema|film|collection|games|music))/.test(location.hash)));
+  app.classList.toggle('aurora', !!me && !newCode && (['', '#', '#/', '#/profile', '#/archive', '#/search', '#/new', '#/newgroup', '#/spaces', '#/calls', '#/map', '#/ai', '#/qr', '#/blocked', '#/admin', '#/notify', '#/people', '#/anketa', '#/settings'].includes(location.hash) || /^#\/u\/\d+$/.test(location.hash) || /^#\/(chat|group|groupinfo|space)\/\d+$/.test(location.hash) || /^#\/s\//.test(location.hash) || /^#\/(watch|nardi|nubo\/(lang|lounge|cinema|film|collection|games|music))/.test(location.hash)));
   // უინტერნეტოდ გახსნილ აპში მხოლოდ შენახული მუსიკაა.
   if (!me && Music.isOffline()) return Music.offlineScreen();
   if (me && newCode) return codeScreen();
@@ -1428,6 +1428,7 @@ async function render() {
   const spacePage = /^#\/space\/(\d+)$/.exec(location.hash);
   const userPage = /^#\/u\/(\d+)$/.exec(location.hash);
   const seeing = /^#\/watch\/([A-Za-z0-9_-]{8,20})$/.exec(location.hash);
+  const playing = /^#\/nardi(?:\/([A-Za-z0-9_-]{8,20}))?$/.exec(location.hash);
   const own = /^#\/nubo\/(video|cinema|film|collection|lang|lounge|games)(?:\/([a-z0-9]+))?$/.exec(location.hash);
   const tune = /^#\/nubo\/music(?:\/(.*))?$/.exec(location.hash);
   const code = invited ? invited[1] : ['', '#', '#/'].includes(location.hash) ? pendingSpace.get() : null;
@@ -1438,6 +1439,8 @@ async function render() {
     if (route?.[1] === 'groupinfo') await groupInfoScreen(id, Number(route[2]));
     else if (route) await chatScreen(id, Number(route[2]), route[1] === 'group');
     else if (seeing) await Watch.screen(id, seeing[1]);
+    else if (playing && nuboConfig.hidden.includes('games') && !nuboConfig.admin) location.hash = '#/spaces';
+    else if (playing) await Nardi.screen(id, playing[1]);
     else if (location.hash === '#/new') searchScreen(id);
     else if (location.hash === '#/search') await findScreen(id);
     else if (location.hash === '#/archive') await archiveScreen(id);
@@ -1482,6 +1485,8 @@ function connect() {
   events.addEventListener('design', (e) => Motion.apply(JSON.parse(e.data)));
   events.addEventListener('together', (e) => Music.together(JSON.parse(e.data)));
   events.addEventListener('watch', (e) => view.onWatch?.(JSON.parse(e.data)));
+  events.addEventListener('nardi', (e) => view.onNardi?.(JSON.parse(e.data)));
+  events.addEventListener('nardi-emote', (e) => view.onEmote?.(JSON.parse(e.data)));
   events.addEventListener('timer', (e) => view.onTimer?.(JSON.parse(e.data)));
   events.addEventListener('gcall', (e) => onGroupCall(JSON.parse(e.data)));
   events.addEventListener('gone', (e) => { (view.onGone || view.onUpdate)?.(JSON.parse(e.data))?.catch(() => {}); refreshBadge(); });

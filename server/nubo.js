@@ -489,6 +489,6 @@ module.exports = ({ db, q, Fail, limit, push, send, readJson, data, safety, rece
     return { source: e.source, ref: e.ref, title: `${f.title} · ${e.season}×${e.number}` };
   }
 
-  return { handle, forget, unread, search, watchable };
+  return { handle, forget, unread, search, watchable, open: needOpen };
 };
 module.exports.parseFilm = parseFilm;

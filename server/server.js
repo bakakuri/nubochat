@@ -18,6 +18,7 @@ const release = require('./release');
 const vanishModule = require('./vanish');
 const groupCallModule = require('./groupcall');
 const watchModule = require('./watch');
+const nardiModule = require('./nardi');
 const safetyModule = require('./safety');
 const accountModule = require('./account');
 const sosModule = require('./sos');
@@ -374,6 +375,19 @@ async function groupRing(from, r, ids, video) {
       return level ? { ...note, app: { type: 'gcall' } } : note;
     });
   }
+}
+
+// ნარდი: მოწინააღმდეგე დაფასთან თუ არ ზის, ტელეფონზე მიუვა. შეხებაზე პირადი ჩატი იხსნება, სადაც მოწვევაა.
+const NARDI = {
+  ka: { join: 'ნარდის მაგიდასთან დაჯდა', turn: 'ნარდში შენი სვლაა', over: 'ნარდის პარტია დამთავრდა', again: 'ნარდის კიდევ ერთი პარტია უნდა' },
+  en: { join: 'joined your backgammon table', turn: 'Your turn in backgammon', over: 'The backgammon game is over', again: 'wants another game of backgammon' },
+  ru: { join: 'садится за нарды', turn: 'Ваш ход в нардах', over: 'Партия в нарды окончена', again: 'хочет ещё партию в нарды' },
+  de: { join: 'sitzt am Backgammon-Tisch', turn: 'Du bist beim Backgammon dran', over: 'Die Backgammon-Partie ist vorbei', again: 'will noch eine Partie Backgammon' },
+};
+async function nardiNote(from, userId, kind) {
+  const chat = String(from.id);
+  if (extras.isMuted(userId, chat) || extras.isArchived(userId, chat)) return;
+  await deliver(userId, (lang) => ({ title: from.name, body: `🎲 ${NARDI[lang][kind]}`, chat }));
 }
 
 // ---- ფაილები ----
@@ -889,6 +903,7 @@ async function api(req, res, url) {
   if (await groupCalls.handle(route, req, res, url, me) !== false) return;
   if (await vanish.handle(route, req, res, url, me) !== false) return;
   if (await watch.handle(route, req, res, url, me) !== false) return;
+  if (await nardi.handle(route, req, res, url, me) !== false) return;
   if (await places.handle(route, req, res, url, me) !== false) return;
   if (await assistant.handle(route, req, res, url, me) !== false) return;
   if (await safety.handle(route, req, res, url, me) !== false) return;
@@ -928,7 +943,7 @@ const nubo = nuboModule({ db, q, Fail, limit, push, send, readJson, data: DATA, 
   readBody, imageType, saveFile, removeFile, photos: PHOTOS, quota });
 
 const account = accountModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, removeFile, removeMember, groupChanged, memberIds, cookie, extras,
-  onDelete: (userId) => { calls.cut(userId); groupCalls.cut(userId); watch.forget(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); people.forget(userId); } });
+  onDelete: (userId) => { calls.cut(userId); groupCalls.cut(userId); watch.forget(userId); nardi.forget(userId); places.forget(userId); spaces.forget(userId); nubo.forget(userId); people.forget(userId); } });
 
 const people = peopleModule({ db, q, Fail, limit, send, readJson, safety, extras, data: DATA, photos: PHOTOS, imageType, sendFile, quota, sight });
 const vanish = vanishModule({ db, q, Fail, limit, push, send, readJson, safety, target, audience, spaces,
@@ -936,6 +951,8 @@ const vanish = vanishModule({ db, q, Fail, limit, push, send, readJson, safety, 
 const groupCalls = groupCallModule({ q, Fail, limit, push, streams, send, readJson, room, memberIds, safety, iceServers: calls.iceServers,
   busy: calls.isBusy, notify: (from, r, ids, video) => { groupRing(from, r, ids, video).catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message)); } });
 const watch = watchModule({ q, Fail, limit, push, send, readJson, safety, film: nubo.watchable, endpoint: process.env.ARCHIVE_URL });
+const nardi = nardiModule({ db, q, Fail, limit, push, send, readJson, safety, open: nubo.open,
+  notify: (from, userId, kind) => { nardiNote(from, userId, kind).catch((e) => console.error('შეტყობინება ვერ გაიგზავნა:', e.message)); } });
 const search = searchModule({ q, Fail, limit, send, chatList, spaces, nubo, discover });
 const panel = panelModule({ db, q, Fail, limit, push, streams, send, readJson, scrypt, data: DATA, getMessage, wipeMessage,
   erase: account.erase, alerts: alerts.problems, onBan: (userId) => { calls.cut(userId); groupCalls.cut(userId); places.forget(userId); } });
